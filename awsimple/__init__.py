@@ -11,7 +11,7 @@ not exported (F401), and ``test_public_api.py`` checks that every name in ``__al
 # in the importing module (and replace a __version__ of its own).
 from .__version__ import __application_name__ as __application_name__, __version__ as __version__, __author__ as __author__, __title__ as __title__
 from .mock import use_moto_mock_env_var, is_mock
-from .exceptions import DynamoDBItemAlreadyExists, S3BucketAlreadyExistsNotOwnedByYou, PubSubFailed, BucketNotFound
+from .exceptions import DynamoDBItemAlreadyExists, S3BucketAlreadyExistsNotOwnedByYou, PubSubFailed, BucketNotFound, S3ObjectAlreadyExists
 from .aws import AWSAccess, AWSimpleException, boto_error_to_string
 from .cache import get_disk_free, get_directory_size, lru_cache_write, lru_cache_mark_used, atomic_write_path, CacheAccess, CACHE_DIR_ENV_VAR
 from .dynamodb import DynamoDBAccess, dict_to_dynamodb, DBItemNotFound, DynamoDBTableNotFound, dynamodb_to_json, dynamodb_to_dict, QuerySelection, DictKey, convert_serializable_special_cases
@@ -37,6 +37,7 @@ __all__ = [
     "S3BucketAlreadyExistsNotOwnedByYou",
     "PubSubFailed",
     "BucketNotFound",
+    "S3ObjectAlreadyExists",
     "AWSAccess",
     "AWSimpleException",
     "boto_error_to_string",

@@ -46,7 +46,7 @@ from awsimple import (
     boto_error_to_string,
 )
 from .crc64nvme import get_bytes_crc64nvme, get_file_crc64nvme
-from .exceptions import BucketNotFound
+from .exceptions import BucketNotFound, S3ObjectAlreadyExists
 from .s3_cache import S3ContentCache, cache_index_dir_name
 from .s3_object import S3DownloadStatus, S3ListedObject, S3ObjectMetadata, cache_key_scheme, native_checksum_to_hex, set_file_mtime, sha512_hex_regex, sha512_string
 from .s3_paths import case_insensitive_file_names, s3_key_to_local_path
@@ -61,6 +61,7 @@ __all__ = [
     "S3ContentCache",
     "S3DownloadStatus",
     "S3ListedObject",
+    "S3ObjectAlreadyExists",
     "S3ObjectMetadata",
     "S3SyncObject",
     "S3SyncOutcome",
@@ -297,7 +298,7 @@ class S3Access(CacheAccess):
             raise AWSimpleException(f"{self.bucket_name}/{s3_key} : the CRC64NVME of what was read is {body_crc64nvme} but the S3 object's is {s3_crc64nvme}")
         return body
 
-    def _write_object(self, data: bytes, s3_key: str, data_sha512: str, data_crc64nvme: str, retry: bool) -> None:
+    def _write_object(self, data: bytes, s3_key: str, data_sha512: str, data_crc64nvme: str, retry: bool, overwrite: bool = True) -> None:
         """
         Write bytes to an S3 object, and check that the S3 object has the length and the CRC64NVME of what was written. Raises AWSimpleException if it does not.
 
@@ -305,19 +306,29 @@ class S3Access(CacheAccess):
         :param s3_key: S3 key
         :param data_sha512: SHA-512 of the contents (as hex string)
         :param data_crc64nvme: CRC64NVME of the contents (as hex string)
-        :param retry: True to try again after a connection error
+        :param retry: True to try again after a connection error (not with overwrite=False: a refusal is an answer, not a connection error)
+        :param overwrite: False to only write the object if there is no object with this key. Raises S3ObjectAlreadyExists if there is one.
         """
         assert self.resource is not None
         s3_object = self.resource.Object(self.bucket_name, s3_key)
+        put_args = self._upload_extra_args(data_sha512)
+        if not overwrite:
+            assert not retry
+            put_args["IfNoneMatch"] = "*"  # S3 then decides: it writes the object if there is none with this key, and otherwise refuses with PreconditionFailed (412)
 
         def _put(_unused_attempt_number: int = 0) -> bool:
-            s3_object.put(Body=data, **self._upload_extra_args(data_sha512))
+            s3_object.put(Body=data, **put_args)
             return True
 
         if retry:
             self._retry(_put, f"upload to {self.bucket_name}/{s3_key}")
         else:
-            _put()
+            try:
+                _put()
+            except ClientError as e:
+                if not overwrite and boto_error_to_string(e) == "PreconditionFailed":
+                    raise S3ObjectAlreadyExists(self.bucket_name, s3_key) from e
+                raise
         self._check_written_object(s3_key, len(data), data_crc64nvme)
 
     def _check_written_object(self, s3_key: str, expected_size: int, expected_crc64nvme: str) -> None:
@@ -709,36 +720,43 @@ class S3Access(CacheAccess):
         return self.read_string(s3_key).splitlines()
 
     @typechecked()
-    def write_bytes(self, input_bytes: bytes, s3_key: str) -> None:
+    def write_bytes(self, input_bytes: bytes, s3_key: str, overwrite: bool = True) -> None:
         """
         Write bytes to an S3 object, e.g. contents that are compressed or are not text. As every object awsimple writes, it gets the CRC64NVME and the SHA-512 of its
         contents, and what was written is checked.
 
+        With overwrite=False the object is only written if there is no object with this key, and S3ObjectAlreadyExists is raised if there is one. S3 decides that as part
+        of the write itself (a conditional write), so of several writers of one key exactly one writes it, also when they write at the same time: there is no check
+        before the write that another writer could get in after. An object store that is S3 compatible has to support conditional writes for this.
+
         :param input_bytes: input bytes
         :param s3_key: S3 key
+        :param overwrite: False to only write the object if there is no object with this key
         """
         log.debug(f"writing {self.bucket_name}/{s3_key}")
-        self._write_object(input_bytes, s3_key, get_bytes_sha512(input_bytes), get_bytes_crc64nvme(input_bytes), retry=False)
+        self._write_object(input_bytes, s3_key, get_bytes_sha512(input_bytes), get_bytes_crc64nvme(input_bytes), retry=False, overwrite=overwrite)
 
     @typechecked()
-    def write_string(self, input_str: str, s3_key: str) -> None:
+    def write_string(self, input_str: str, s3_key: str, overwrite: bool = True) -> None:
         """
         Write a string to an S3 object
 
         :param input_str: input string
         :param s3_key: S3 key
+        :param overwrite: False to only write the object if there is no object with this key (S3ObjectAlreadyExists is raised if there is one, see .write_bytes())
         """
-        self.write_bytes(input_str.encode(), s3_key)
+        self.write_bytes(input_str.encode(), s3_key, overwrite)
 
     @typechecked()
-    def write_lines(self, input_lines: List[str], s3_key: str) -> None:
+    def write_lines(self, input_lines: List[str], s3_key: str, overwrite: bool = True) -> None:
         """
         Write a list of strings to an S3 bucket
 
         :param input_lines: a list of  strings
         :param s3_key: S3 key
+        :param overwrite: False to only write the object if there is no object with this key (S3ObjectAlreadyExists is raised if there is one, see .write_bytes())
         """
-        self.write_string("\n".join(input_lines), s3_key)
+        self.write_string("\n".join(input_lines), s3_key, overwrite)
 
     @typechecked()
     def delete_object(self, s3_key: str) -> None:

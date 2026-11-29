@@ -49,6 +49,15 @@ class BucketNotFound(AWSimpleException):
         return f"{self.bucket_name=} {self.message}"
 
 
+class S3ObjectAlreadyExists(AWSimpleException):
+    """Raised when an S3 object was to be written only if there is no object with its key (overwrite=False), and there is one."""
+
+    def __init__(self, bucket_name: Union[str, None], s3_key: str) -> None:
+        self.bucket_name = bucket_name
+        self.s3_key = s3_key
+        super().__init__(f'S3 object "{bucket_name}/{s3_key}" already exists')
+
+
 class PubSubFailed(AWSimpleException):
     """Raised when a pubsub (Pub or Sub) thread has ended on an error, so it no longer publishes or receives messages."""
 
