@@ -94,6 +94,9 @@ s3_max_pool_connections = 2 * TransferConfig().max_request_concurrency
 
 json_extension = ".json"
 
+# S3's default region: a bucket that is made with no location is in it, and S3 refuses it as a location (InvalidLocationConstraint)
+s3_default_region = "us-east-1"
+
 log = getLogger(__application_name__)
 
 # errors of an S3 transfer that may not happen again, so the transfer is tried again (see S3Access._retry())
@@ -488,17 +491,18 @@ class S3Access(CacheAccess):
         """
         create S3 bucket
 
-        :return: True if bucket created
+        :return: True if bucket created. In us-east-1, S3 also answers a request to create a bucket that this account already has with success (in every other region
+          with BucketAlreadyOwnedByYou), so there True does not say that the bucket is new.
         """
 
         # this is ugly, but create_bucket needs to be told the region explicitly (it doesn't just take it from the config)
         if (region := self.get_region()) is None:
             raise RuntimeError("no region given (check ~.aws/config")
-        else:
-            location = {"LocationConstraint": region}
+        # except for us-east-1: a bucket is made there by giving no location, and S3 refuses "us-east-1" as one (InvalidLocationConstraint)
+        location: Dict[str, Any] = {} if region == s3_default_region else {"CreateBucketConfiguration": {"LocationConstraint": region}}
 
         try:
-            self.client.create_bucket(Bucket=self.bucket_name, CreateBucketConfiguration=location)
+            self.client.create_bucket(Bucket=self.bucket_name, **location)
             self.client.get_waiter("bucket_exists").wait(Bucket=self.bucket_name)
             if self.public_readable:
                 # Enable per-object ACLs by setting ObjectOwnership to BucketOwnerPreferred (the default BucketOwnerEnforced disallows ACLs).
@@ -548,7 +552,7 @@ class S3Access(CacheAccess):
         """
         if self._bucket_region is None:
             bucket_location = self.client.get_bucket_location(Bucket=self.bucket_name)
-            self._bucket_region = bucket_location["LocationConstraint"] or "us-east-1"  # LocationConstraint is None for us-east-1
+            self._bucket_region = bucket_location["LocationConstraint"] or s3_default_region  # LocationConstraint is None for us-east-1
         url = f"https://{self.bucket_name}.s3.{self._bucket_region}.amazonaws.com/{s3_key}"
         return url
 
