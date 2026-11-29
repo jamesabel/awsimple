@@ -11,7 +11,7 @@ import math
 import time
 import uuid
 from contextlib import contextmanager
-from typing import Generator, Union
+from typing import Any, Generator, Union
 from logging import getLogger
 
 from typeguard import typechecked
@@ -124,7 +124,7 @@ def _make_room(cache_dir: Path, new_size: int, max_cache_size: int) -> bool:
 
 
 @typechecked()
-def lru_cache_mark_used(cache_file_path: Path):
+def lru_cache_mark_used(cache_file_path: Path) -> None:
     """
     Mark a file in an LRU cache as used now, by setting its access time (its modification time is kept). The cache evicts the least recently accessed file, and the OS
     does not reliably update the access time when a file is read (e.g. Windows by default, and Linux file systems mounted with relatime or noatime), so every use of a
@@ -202,8 +202,8 @@ class CacheAccess(AWSAccess):
         cache_max_of_free: float = 0.05,
         mtime_abs_tol: float = 10.0,
         use_env_var_cache_dir: bool = False,
-        **kwargs,
-    ):
+        **kwargs: Any,
+    ) -> None:
         """
         AWS Access for cacheables
 

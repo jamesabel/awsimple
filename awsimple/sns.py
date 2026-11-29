@@ -15,7 +15,7 @@ class SNSAccess(AWSAccess):
     """
 
     @typechecked()
-    def __init__(self, topic_name: str, auto_create: bool = False, **kwargs):
+    def __init__(self, topic_name: str, auto_create: bool = False, **kwargs: Any) -> None:
         """
         SNS Access
 
@@ -73,7 +73,7 @@ class SNSAccess(AWSAccess):
         # https://stackoverflow.com/questions/50818327/aws-sns-and-waiter-functions-for-boto3
         return response["TopicArn"]
 
-    def delete_topic(self):
+    def delete_topic(self) -> None:
         """
         delete SNS topic
 

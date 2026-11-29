@@ -3,7 +3,7 @@ CloudWatch Logs access: LogsAccess.
 """
 
 import time
-from typing import Union
+from typing import Any, Union
 from pathlib import Path
 from datetime import datetime
 
@@ -18,7 +18,7 @@ class LogsAccess(AWSAccess):
     Perform logging to AWS using CloudWatch Logs
     """
 
-    def __init__(self, log_group: str, **kwargs):
+    def __init__(self, log_group: str, **kwargs: Any) -> None:
         """
         Log to AWS CloudWatch.
         :param log_group: AWS CloudWatch log group
@@ -28,7 +28,7 @@ class LogsAccess(AWSAccess):
         self.log_group = log_group
         self._upload_sequence_token = None  # type: Union[str, None]
 
-    def put(self, message: str):
+    def put(self, message: str) -> None:
         """
         Log a message.
         :param message: message as a string
@@ -48,7 +48,7 @@ class LogsAccess(AWSAccess):
             self.client.create_log_stream(logGroupName=self.log_group, logStreamName=self.get_stream_name())
             self._put(message)
 
-    def _put_log_events(self, stream_name: str, log_events: list, sequence_token: Union[str, None]):
+    def _put_log_events(self, stream_name: str, log_events: list, sequence_token: Union[str, None]) -> Any:
         """
         Put log events to a log stream.
 
@@ -61,7 +61,7 @@ class LogsAccess(AWSAccess):
             return self.client.put_log_events(logGroupName=self.log_group, logStreamName=stream_name, logEvents=log_events)
         return self.client.put_log_events(logGroupName=self.log_group, logStreamName=stream_name, logEvents=log_events, sequenceToken=sequence_token)
 
-    def _put(self, message: str):
+    def _put(self, message: str) -> None:
         """
         Perform the put log event. Internal method to enable try/except in the regular .put() method.
         :param message: message as a string

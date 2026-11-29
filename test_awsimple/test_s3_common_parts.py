@@ -17,7 +17,7 @@ import pytest
 from botocore.exceptions import ClientError, EndpointConnectionError
 
 import awsimple
-from awsimple import AWSimpleException, S3Access, S3ContentCache, S3ListedObject, S3ObjectMetadata, S3SyncOutcome, lru_cache_mark_used
+from awsimple import AWSimpleException, BucketNotFound, S3Access, S3ContentCache, S3ListedObject, S3ObjectMetadata, S3SyncOutcome, lru_cache_mark_used
 from awsimple.s3_sync import plan_sync
 from test_awsimple import test_awsimple_str
 
@@ -200,7 +200,7 @@ class _HeadBucketClient:
 def _answer_head_bucket(s3_access: S3Access, monkeypatch, client: _HeadBucketClient):
     # bucket_exists() uses the client of the S3Access with the moto mock and makes a client of its own with AWS, so the test client replaces both
     monkeypatch.setattr(s3_access, "client", client)
-    monkeypatch.setattr(s3_access.session, "client", lambda *_unused_args, **_unused_kwargs: client)
+    monkeypatch.setattr(s3_access, "_create_session_client", lambda *_unused_args, **_unused_kwargs: client)
 
 
 def _awsimple_log_records(caplog) -> list:
@@ -240,8 +240,42 @@ def test_s3_bucket_exists_raises_when_it_is_not_known(s3_access, monkeypatch, ca
     ((record_level, message),) = _awsimple_log_records(caplog)
     assert record_level == logging.WARNING
     assert "can not tell" in message and f"status_code={status_code}" in message
-    with pytest.raises(ClientError):  # and so a listing does not report it as a bucket that was not found
-        s3_access.keys()
+
+
+class _ListingClient:
+    """An S3 client whose bucket listing gives one answer: the error code S3 refuses it with."""
+
+    def __init__(self, error_code: str, status_code: int):
+        self.error_code = error_code
+        self.status_code = status_code
+
+    def get_paginator(self, operation_name: str):
+        assert operation_name == "list_objects_v2"
+        return self
+
+    def paginate(self, **_unused_kwargs):
+        response = {"Error": {"Code": self.error_code, "Message": "from the test"}, "ResponseMetadata": {"HTTPStatusCode": self.status_code, "RequestId": "TESTREQUESTID", "RetryAttempts": 0}}
+        raise ClientError(response, "ListObjectsV2")
+
+
+# AI-GENERATED TEST (Claude Code) - delete this line to make this test human-owned.
+@pytest.mark.parametrize("error_code,status_code", [("AccessDenied", 403), ("PermanentRedirect", 301), ("ExpiredToken", 400), ("SlowDown", 503), ("InternalError", 500)])
+def test_s3_listing_raises_when_it_is_not_known(s3_access, monkeypatch, error_code, status_code):
+    # a listing asks S3 once, and only reports a bucket as not found when S3 says there is no such bucket: any other answer is raised as it is
+    monkeypatch.setattr(s3_access, "client", _ListingClient(error_code, status_code))
+    for listing in (s3_access.keys, s3_access.dir, s3_access.list_objects):
+        with pytest.raises(ClientError) as exception_info:
+            listing()
+        assert exception_info.value.response["Error"]["Code"] == error_code
+
+
+# AI-GENERATED TEST (Claude Code) - delete this line to make this test human-owned.
+def test_s3_listing_of_no_such_bucket(s3_access, monkeypatch):
+    monkeypatch.setattr(s3_access, "client", _ListingClient("NoSuchBucket", 404))
+    for listing in (s3_access.keys, s3_access.dir, s3_access.list_objects):
+        with pytest.raises(BucketNotFound) as exception_info:
+            listing()
+        assert isinstance(exception_info.value.__cause__, ClientError)  # what S3 answered
 
 
 # AI-GENERATED TEST (Claude Code) - delete this line to make this test human-owned.

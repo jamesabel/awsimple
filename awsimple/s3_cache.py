@@ -36,7 +36,7 @@ class S3ContentCache:
     evict it at any time). Anything else is a cache miss, never an error: the caller then downloads the S3 object and writes it to the cache with write().
     """
 
-    def __init__(self, cache_dir: Path, max_absolute_size: Union[int, None], max_free_portion: Union[float, None]):
+    def __init__(self, cache_dir: Path, max_absolute_size: Union[int, None], max_free_portion: Union[float, None]) -> None:
         """
         :param cache_dir: cache directory (made when something is first written to the cache)
         :param max_absolute_size: the most the cache may hold in bytes (or None for no absolute maximum)

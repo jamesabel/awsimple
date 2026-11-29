@@ -46,7 +46,7 @@ from awsimple import (
     boto_error_to_string,
 )
 from .crc64nvme import get_bytes_crc64nvme, get_file_crc64nvme
-from .exceptions import BucketNotFound
+from .exceptions import BucketNotFound, S3ObjectAlreadyExists
 from .s3_cache import S3ContentCache, cache_index_dir_name
 from .s3_object import S3DownloadStatus, S3ListedObject, S3ObjectMetadata, cache_key_scheme, native_checksum_to_hex, set_file_mtime, sha512_hex_regex, sha512_string
 from .s3_paths import case_insensitive_file_names, s3_key_to_local_path
@@ -61,6 +61,7 @@ __all__ = [
     "S3ContentCache",
     "S3DownloadStatus",
     "S3ListedObject",
+    "S3ObjectAlreadyExists",
     "S3ObjectMetadata",
     "S3SyncObject",
     "S3SyncOutcome",
@@ -94,6 +95,9 @@ s3_max_pool_connections = 2 * TransferConfig().max_request_concurrency
 
 json_extension = ".json"
 
+# S3's default region: a bucket that is made with no location is in it, and S3 refuses it as a location (InvalidLocationConstraint)
+s3_default_region = "us-east-1"
+
 log = getLogger(__application_name__)
 
 # errors of an S3 transfer that may not happen again, so the transfer is tried again (see S3Access._retry())
@@ -111,7 +115,7 @@ def serializable_object_to_json_as_bytes(json_serializable_object: Union[List, D
     return bytes(json.dumps(json_serializable_object, default=convert_serializable_special_cases).encode("UTF-8"))
 
 
-def _get_json_key(s3_key: str):
+def _get_json_key(s3_key: str) -> str:
     """
     get JSON key given an s3_key that may not have the .json extension
     :param s3_key: s3 key, potentially without the extension
@@ -131,7 +135,7 @@ class S3Access(CacheAccess):
     """
 
     @typechecked()
-    def __init__(self, bucket_name: Union[str, None] = None, **kwargs):
+    def __init__(self, bucket_name: Union[str, None] = None, **kwargs: Any) -> None:
         """
         S3 Access
 
@@ -191,7 +195,7 @@ class S3Access(CacheAccess):
         """
         return super()._get_config().merge(Config(max_pool_connections=s3_max_pool_connections))
 
-    def _create_client_and_resource(self, factory: Any, **kwargs) -> None:
+    def _create_client_and_resource(self, factory: Any, **kwargs: Any) -> None:
         """
         Make the boto3 client and resource, with the S3 API calls of both counted in this instance's usage. The resource has a client of its own.
 
@@ -202,7 +206,7 @@ class S3Access(CacheAccess):
         self.usage.instrument(self.client)
         self.usage.instrument(self.resource.meta.client)
 
-    def _create_session_client(self, service_name: str, **kwargs) -> Any:
+    def _create_session_client(self, service_name: str, **kwargs: Any) -> Any:
         """
         Make a further boto3 client from this instance's session, with its S3 API calls counted in this instance's usage.
 
@@ -216,7 +220,7 @@ class S3Access(CacheAccess):
         return client
 
     @typechecked()
-    def set_public_readable(self, public_readable: bool):
+    def set_public_readable(self, public_readable: bool) -> None:
         """
         Make the objects this instance writes from now on (and a bucket it creates) readable by anyone.
 
@@ -234,7 +238,7 @@ class S3Access(CacheAccess):
     # common parts of S3 accesses
     # ------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
-    def _retry(self, attempt: Callable[[int], bool], description: str, retry_on: Tuple[Type[BaseException], ...] = connection_errors):
+    def _retry(self, attempt: Callable[[int], bool], description: str, retry_on: Tuple[Type[BaseException], ...] = connection_errors) -> None:
         """
         Try an S3 transfer until it is successful, with a sleep between attempts. Raises AWSimpleException if every attempt fails.
 
@@ -254,18 +258,27 @@ class S3Access(CacheAccess):
                 time.sleep(self.retry_sleep_time)
         raise AWSimpleException(f"couldn't {description} after {self.retry_count} attempts")
 
-    def _list_contents(self, prefix: str) -> Iterator[Dict[str, Any]]:
+    def _list_contents(self, prefix: str, start_after: str = "") -> Iterator[Dict[str, Any]]:
         """
         List this S3 bucket (every page of the listing). Raises BucketNotFound if the bucket does not exist.
 
+        The listing is the only request: S3 answers it with NoSuchBucket if there is no such bucket, so no request is made first to find out.
+
         :param prefix: only list objects that have this prefix in their keys ("" for all objects)
+        :param start_after: only list objects whose keys are after this one in the order of the listing ("" for all objects)
         :return: the "Contents" entries of the bucket listing, one per object
         """
-        if not self.bucket_exists():
-            raise BucketNotFound(self.bucket_name)
         paginator = self.client.get_paginator("list_objects_v2")
-        for page in paginator.paginate(Bucket=self.bucket_name, Prefix=prefix):
-            yield from page.get("Contents", [])  # an empty bucket has no "Contents"
+        listing: Dict[str, Any] = {"Bucket": self.bucket_name, "Prefix": prefix}
+        if start_after:
+            listing["StartAfter"] = start_after
+        try:
+            for page in paginator.paginate(**listing):
+                yield from page.get("Contents", [])  # an empty bucket has no "Contents"
+        except ClientError as e:
+            if boto_error_to_string(e) == "NoSuchBucket":
+                raise BucketNotFound(self.bucket_name) from e
+            raise
 
     def _read_object(self, s3_key: str) -> bytes:
         """
@@ -285,7 +298,7 @@ class S3Access(CacheAccess):
             raise AWSimpleException(f"{self.bucket_name}/{s3_key} : the CRC64NVME of what was read is {body_crc64nvme} but the S3 object's is {s3_crc64nvme}")
         return body
 
-    def _write_object(self, data: bytes, s3_key: str, data_sha512: str, data_crc64nvme: str, retry: bool):
+    def _write_object(self, data: bytes, s3_key: str, data_sha512: str, data_crc64nvme: str, retry: bool, overwrite: bool = True) -> None:
         """
         Write bytes to an S3 object, and check that the S3 object has the length and the CRC64NVME of what was written. Raises AWSimpleException if it does not.
 
@@ -293,22 +306,54 @@ class S3Access(CacheAccess):
         :param s3_key: S3 key
         :param data_sha512: SHA-512 of the contents (as hex string)
         :param data_crc64nvme: CRC64NVME of the contents (as hex string)
-        :param retry: True to try again after a connection error
+        :param retry: True to try again after a connection error (not with overwrite=False: a refusal is an answer, not a connection error)
+        :param overwrite: False to only write the object if there is no object with this key. Raises S3ObjectAlreadyExists if there is one.
         """
         assert self.resource is not None
         s3_object = self.resource.Object(self.bucket_name, s3_key)
+        put_args = self._upload_extra_args(data_sha512)
+        if not overwrite:
+            assert not retry
+            put_args["IfNoneMatch"] = "*"  # S3 then decides: it writes the object if there is none with this key, and otherwise refuses with PreconditionFailed (412)
 
         def _put(_unused_attempt_number: int = 0) -> bool:
-            s3_object.put(Body=data, **self._upload_extra_args(data_sha512))
+            s3_object.put(Body=data, **put_args)
             return True
 
         if retry:
             self._retry(_put, f"upload to {self.bucket_name}/{s3_key}")
         else:
-            _put()
+            try:
+                _put()
+            except ClientError as e:
+                if overwrite or boto_error_to_string(e) != "PreconditionFailed":
+                    raise
+                if not self._is_written_by_request_sent_again(e, s3_key, len(data), data_sha512):
+                    raise S3ObjectAlreadyExists(self.bucket_name, s3_key) from e
         self._check_written_object(s3_key, len(data), data_crc64nvme)
 
-    def _check_written_object(self, s3_key: str, expected_size: int, expected_crc64nvme: str):
+    def _is_written_by_request_sent_again(self, refusal: ClientError, s3_key: str, size: int, sha512: str) -> bool:
+        """
+        Determine if S3 refused a write that does not overwrite (overwrite=False) because of this write itself. botocore sends a request again when it gets no
+        response to it (e.g. the connection was lost). If S3 had already written the object for the request that got no response, it refuses the request that is sent
+        again, since the object now exists. That is this write's own object, so the write was successful.
+
+        A refusal of a request that was not sent again says that there was an object before this write, and no request is made to find out more.
+
+        :param refusal: the PreconditionFailed that S3 answered the write with
+        :param s3_key: S3 key
+        :param size: size of the contents that were to be written in bytes
+        :param sha512: SHA-512 of the contents that were to be written (as hex string)
+        :return: True if the request was sent again and the S3 object has the contents that were to be written
+        """
+        if refusal.response.get("ResponseMetadata", {}).get("RetryAttempts", 0) < 1:
+            return False
+        s3_object_metadata = self._get_s3_object_metadata_if_exists(s3_key)
+        written = s3_object_metadata is not None and s3_object_metadata.size == size and s3_object_metadata.get_content_sha512() == sha512
+        log.warning(f"{self.bucket_name}/{s3_key} : S3 refused a write that was sent again, since the object exists : it has the contents that were to be written : {written}")
+        return written
+
+    def _check_written_object(self, s3_key: str, expected_size: int, expected_crc64nvme: str) -> None:
         """
         Check that an S3 object that was just written has the length and the CRC64NVME of what was written. Raises AWSimpleException if it does not.
 
@@ -361,7 +406,7 @@ class S3Access(CacheAccess):
         file_path: Path,
         callback: Union[Callable[[int], None], None] = None,
         extra_args: Union[Dict[str, Any], None] = None,
-    ):
+    ) -> None:
         """
         Download an S3 object to a file with a transfer manager, and wait for it. The transfer manager is given the size and ETag from the metadata, so it makes no
         metadata request of its own: the metadata request the caller made is the only one. Every download of awsimple to a file is done here. What was downloaded is
@@ -488,17 +533,18 @@ class S3Access(CacheAccess):
         """
         create S3 bucket
 
-        :return: True if bucket created
+        :return: True if bucket created. In us-east-1, S3 also answers a request to create a bucket that this account already has with success (in every other region
+          with BucketAlreadyOwnedByYou), so there True does not say that the bucket is new.
         """
 
         # this is ugly, but create_bucket needs to be told the region explicitly (it doesn't just take it from the config)
         if (region := self.get_region()) is None:
             raise RuntimeError("no region given (check ~.aws/config")
-        else:
-            location = {"LocationConstraint": region}
+        # except for us-east-1: a bucket is made there by giving no location, and S3 refuses "us-east-1" as one (InvalidLocationConstraint)
+        location: Dict[str, Any] = {} if region == s3_default_region else {"CreateBucketConfiguration": {"LocationConstraint": region}}
 
         try:
-            self.client.create_bucket(Bucket=self.bucket_name, CreateBucketConfiguration=location)
+            self.client.create_bucket(Bucket=self.bucket_name, **location)
             self.client.get_waiter("bucket_exists").wait(Bucket=self.bucket_name)
             if self.public_readable:
                 # Enable per-object ACLs by setting ObjectOwnership to BucketOwnerPreferred (the default BucketOwnerEnforced disallows ACLs).
@@ -548,7 +594,7 @@ class S3Access(CacheAccess):
         """
         if self._bucket_region is None:
             bucket_location = self.client.get_bucket_location(Bucket=self.bucket_name)
-            self._bucket_region = bucket_location["LocationConstraint"] or "us-east-1"  # LocationConstraint is None for us-east-1
+            self._bucket_region = bucket_location["LocationConstraint"] or s3_default_region  # LocationConstraint is None for us-east-1
         url = f"https://{self.bucket_name}.s3.{self._bucket_region}.amazonaws.com/{s3_key}"
         return url
 
@@ -613,24 +659,29 @@ class S3Access(CacheAccess):
         return object_exists
 
     @typechecked()
-    def list_objects(self, prefix: str = "") -> Dict[str, S3ListedObject]:
+    def list_objects(self, prefix: str = "", start_after: str = "") -> Dict[str, S3ListedObject]:
         """
         List the objects in this S3 bucket, with what the bucket listing itself gives for each one: size, modification time, ETag and storage class.
 
         This makes no request per object (a listing request returns up to 1000 objects), so use it instead of .dir() when that is all you need, e.g. to compare a bucket with
         local files. Use .dir() for all of an object's metadata, including its checksums. Raises BucketNotFound if the bucket does not exist.
 
+        A bucket is listed in the order of its keys (as UTF-8 bytes). With start_after, S3 starts the listing after that key, so what was listed before is not listed (or
+        paid for) again: e.g. give the last key of the previous listing to get the objects that were written since with keys after it. It does not have to be the key of
+        an object, and it is the whole key (it includes the prefix).
+
         :param prefix: only list objects that have this prefix in their keys (omit for all objects)
+        :param start_after: only list objects whose keys are after this key (omit for all objects)
         :return: a dict where key is the S3 key and the value is S3ListedObject, in the order of the bucket listing
         """
         # an object's storage class is not given by every S3 implementation when it is the default
         return {
             content["Key"]: S3ListedObject(content["Key"], content["Size"], content["LastModified"], content["ETag"][1:-1].lower(), content.get("StorageClass", "STANDARD"))
-            for content in self._list_contents(prefix)
+            for content in self._list_contents(prefix, start_after)
         }
 
     @typechecked()
-    def dir(self, prefix: str = "") -> Dict[str, S3ObjectMetadata]:
+    def dir(self, prefix: str = "", start_after: str = "") -> Dict[str, S3ObjectMetadata]:
         """
         Do a "directory" of an S3 bucket where the returned dict key is the S3 key and the value is an S3ObjectMetadata object.
 
@@ -638,24 +689,37 @@ class S3Access(CacheAccess):
         Use the faster .keys() method if all you need are the keys. Raises BucketNotFound if the bucket does not exist.
 
         :param prefix: only do a dir on objects that have this prefix in their keys (omit for all objects)
+        :param start_after: only do a dir on objects whose keys are after this key in the order of the bucket listing (omit for all objects, see .list_objects())
         :return: a dict where key is the S3 key and the value is S3ObjectMetadata
         """
-        return {content["Key"]: self.get_s3_object_metadata(content["Key"]) for content in self._list_contents(prefix)}
+        return {content["Key"]: self.get_s3_object_metadata(content["Key"]) for content in self._list_contents(prefix, start_after)}
 
-    def keys(self, prefix: str = "") -> List[str]:
+    def keys(self, prefix: str = "", start_after: str = "") -> List[str]:
         """
         List all the keys in this S3 Bucket.
 
         Note that this should be faster than .dir() if all you need are the keys and not the metadata. Raises BucketNotFound if the bucket does not exist.
 
         :param prefix: only do a dir on objects that have this prefix in their keys (omit for all objects)
+        :param start_after: only list keys that are after this key in the order of the bucket listing (omit for all keys, see .list_objects())
         :return: a sorted list of all the keys in this S3 Bucket (sorted for consistency)
         """
-        return sorted(content["Key"] for content in self._list_contents(prefix))
+        return sorted(content["Key"] for content in self._list_contents(prefix, start_after))
 
     # ------------------------------------------------------------------------------------------------------------------------------------------------------------------
     # objects: write and read
     # ------------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+    @typechecked()
+    def read_bytes(self, s3_key: str) -> bytes:
+        """
+        Read contents of an S3 object as bytes. The length and the CRC64NVME (when the S3 object has one) of what was read are checked, as for every read.
+
+        :param s3_key: S3 key
+        :return: S3 object as bytes
+        """
+        log.debug(f"reading {self.bucket_name}/{s3_key}")
+        return self._read_object(s3_key)
 
     @typechecked()
     def read_string(self, s3_key: str) -> str:
@@ -665,8 +729,7 @@ class S3Access(CacheAccess):
         :param s3_key: S3 key
         :return: S3 object as a string
         """
-        log.debug(f"reading {self.bucket_name}/{s3_key}")
-        return self._read_object(s3_key).decode()
+        return self.read_bytes(s3_key).decode()
 
     @typechecked()
     def read_lines(self, s3_key: str) -> List[str]:
@@ -679,29 +742,49 @@ class S3Access(CacheAccess):
         return self.read_string(s3_key).splitlines()
 
     @typechecked()
-    def write_string(self, input_str: str, s3_key: str):
+    def write_bytes(self, input_bytes: bytes, s3_key: str, overwrite: bool = True) -> None:
+        """
+        Write bytes to an S3 object, e.g. contents that are compressed or are not text. As every object awsimple writes, it gets the CRC64NVME and the SHA-512 of its
+        contents, and what was written is checked.
+
+        With overwrite=False the object is only written if there is no object with this key, and S3ObjectAlreadyExists is raised if there is one. S3 decides that as part
+        of the write itself (a conditional write), so of several writers of one key exactly one writes it, also when they write at the same time: there is no check
+        before the write that another writer could get in after. An object store that is S3 compatible has to support conditional writes for this.
+
+        A write whose request had to be sent again (S3 gave no response to it, e.g. the connection was lost) may have been written by the request that got no response,
+        and S3 then refuses the one sent again. Such a refusal is only S3ObjectAlreadyExists if the S3 object does not have the contents that were to be written.
+
+        :param input_bytes: input bytes
+        :param s3_key: S3 key
+        :param overwrite: False to only write the object if there is no object with this key
+        """
+        log.debug(f"writing {self.bucket_name}/{s3_key}")
+        self._write_object(input_bytes, s3_key, get_bytes_sha512(input_bytes), get_bytes_crc64nvme(input_bytes), retry=False, overwrite=overwrite)
+
+    @typechecked()
+    def write_string(self, input_str: str, s3_key: str, overwrite: bool = True) -> None:
         """
         Write a string to an S3 object
 
         :param input_str: input string
         :param s3_key: S3 key
+        :param overwrite: False to only write the object if there is no object with this key (S3ObjectAlreadyExists is raised if there is one, see .write_bytes())
         """
-        log.debug(f"writing {self.bucket_name}/{s3_key}")
-        input_bytes = input_str.encode()
-        self._write_object(input_bytes, s3_key, get_bytes_sha512(input_bytes), get_bytes_crc64nvme(input_bytes), retry=False)
+        self.write_bytes(input_str.encode(), s3_key, overwrite)
 
     @typechecked()
-    def write_lines(self, input_lines: List[str], s3_key: str):
+    def write_lines(self, input_lines: List[str], s3_key: str, overwrite: bool = True) -> None:
         """
         Write a list of strings to an S3 bucket
 
         :param input_lines: a list of  strings
         :param s3_key: S3 key
+        :param overwrite: False to only write the object if there is no object with this key (S3ObjectAlreadyExists is raised if there is one, see .write_bytes())
         """
-        self.write_string("\n".join(input_lines), s3_key)
+        self.write_string("\n".join(input_lines), s3_key, overwrite)
 
     @typechecked()
-    def delete_object(self, s3_key: str):
+    def delete_object(self, s3_key: str) -> None:
         """
         Delete an S3 object
 
@@ -750,7 +833,7 @@ class S3Access(CacheAccess):
         return True
 
     @typechecked()
-    def upload_object_as_json(self, json_serializable_object: Union[List, Dict], s3_key: str, force=False) -> bool:
+    def upload_object_as_json(self, json_serializable_object: Union[List, Dict], s3_key: str, force: bool = False) -> bool:
         """
         Upload a serializable Python object to an S3 object
 

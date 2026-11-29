@@ -70,6 +70,37 @@ def test_s3_list_objects(s3_access, monkeypatch):
 
 
 # AI-GENERATED TEST (Claude Code) - delete this line to make this test human-owned.
+def test_s3_list_start_after(s3_access):
+    # a listing can start after a key, so that an application which polls a prefix only lists (and pays for) what is new
+    prefix = "list_objects/start_after/"
+    s3_keys = [f"{prefix}{number:04d}.txt" for number in range(1, 6)]
+    for s3_key in s3_keys:
+        s3_access.write_string(s3_key, s3_key)
+
+    assert list(s3_access.list_objects(prefix)) == s3_keys
+    assert list(s3_access.list_objects(prefix, start_after=s3_keys[2])) == s3_keys[3:]  # after the key itself
+    assert list(s3_access.list_objects(prefix, s3_keys[2])) == s3_keys[3:]  # positional
+    assert list(s3_access.list_objects(prefix, start_after=f"{prefix}0002")) == s3_keys[1:]  # the key does not have to be an object's
+    assert list(s3_access.list_objects(prefix, start_after=s3_keys[-1])) == []
+    assert list(s3_access.list_objects(prefix, start_after="")) == s3_keys  # the same as not giving it
+    assert list(s3_access.list_objects(prefix, start_after="list_objects/")) == s3_keys  # a key before the prefix does not exclude anything of the prefix
+
+    assert s3_access.keys(prefix, start_after=s3_keys[2]) == s3_keys[3:]
+    listed = s3_access.dir(prefix, start_after=s3_keys[3])
+    assert list(listed) == s3_keys[4:]
+    assert listed[s3_keys[4]].size == len(s3_keys[4])
+
+
+# AI-GENERATED TEST (Claude Code) - delete this line to make this test human-owned.
+def test_s3_list_start_after_is_one_request(s3_access):
+    prefix = "list_objects/start_after/"
+    s3_access.write_string("contents", f"{prefix}0001.txt")
+    s3_access.usage.reset()
+    s3_access.list_objects(prefix, start_after=f"{prefix}0001.txt")
+    assert s3_access.usage.get_request_counts() == {("ListObjectsV2", "STANDARD"): 1}
+
+
+# AI-GENERATED TEST (Claude Code) - delete this line to make this test human-owned.
 def test_s3_list_objects_storage_class(s3_access):
     s3_key = "list_objects/storage_class/glacier.txt"
     s3_access.client.put_object(Bucket=s3_access.bucket_name, Key=s3_key, Body=b"archived", StorageClass="GLACIER")

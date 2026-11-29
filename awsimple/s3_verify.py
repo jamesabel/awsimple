@@ -47,7 +47,7 @@ class S3VerifyObject:
     reason: str = ""  # why the outcome is what it is (for every outcome but verified and not attempted)
     hash_name: Union[str, None] = None  # the hash that was compared, e.g. "SHA-512". None if none was: S3 has no hash of the whole contents, or the outcome was known without it.
 
-    def set_outcome(self, outcome: S3VerifyOutcome, reason: str = ""):
+    def set_outcome(self, outcome: S3VerifyOutcome, reason: str = "") -> None:
         """
         :param outcome: what the verification found for this object
         :param reason: why
@@ -201,7 +201,7 @@ def _get_contents_difference(verify_object: S3VerifyObject, local_path: Path, lo
     return ""
 
 
-def verify_local_file(verify_object: S3VerifyObject, s3_object_metadata: S3ObjectMetadata, mtime_abs_tol: float):
+def verify_local_file(verify_object: S3VerifyObject, s3_object_metadata: S3ObjectMetadata, mtime_abs_tol: float) -> None:
     """
     Verify the local file of an S3 object against the metadata of the S3 object, and put the outcome in the object: differs if the file is missing or its size or hash
     is not the S3 object's, otherwise mtime differs if its modification time is not the S3 object's, otherwise verified. A local file that can not be read is failed.

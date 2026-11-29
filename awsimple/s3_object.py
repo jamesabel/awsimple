@@ -48,7 +48,7 @@ def native_checksum_to_hex(checksum_base64: Union[str, None]) -> Union[str, None
 
 
 @typechecked()
-def set_file_mtime(file_path: Path, mtime: datetime):
+def set_file_mtime(file_path: Path, mtime: datetime) -> None:
     """
     Set the modification time of a local file to the modification time of the S3 object it was read as. Every file awsimple downloads, or copies from its cache, gets this,
     so that a local file can be compared with its S3 object by modification time.

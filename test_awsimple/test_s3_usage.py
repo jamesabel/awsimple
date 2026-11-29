@@ -9,7 +9,7 @@ from threading import Thread
 import pytest
 from botocore.exceptions import ClientError
 
-from awsimple import S3Access, S3RequestTier, S3SyncOutcome, S3Usage, S3VerifyOutcome, get_s3_request_tier, standard_storage_class
+from awsimple import BucketNotFound, S3Access, S3RequestTier, S3SyncOutcome, S3Usage, S3VerifyOutcome, get_s3_request_tier, standard_storage_class
 from test_awsimple import test_awsimple_str, cache_dir
 
 usage_prefix = "usage/"
@@ -211,6 +211,21 @@ def test_s3_usage_counts_a_request_that_s3_refuses():
         s3_access.client.get_object(Bucket=test_awsimple_str, Key=f"{usage_prefix}there_is_no_such_object")
     assert s3_access.usage.get_request_counts() == {("HeadObject", standard_storage_class): 1, ("GetObject", standard_storage_class): 1}
     assert s3_access.usage.get_download_size() == 0
+
+
+# AI-GENERATED TEST (Claude Code) - delete this line to make this test human-owned.
+def test_s3_usage_of_a_bucket_listing_is_one_request():
+    # the listing itself says if there is no such bucket, so no request is made first to find out: listing is what an application that polls a bucket pays for
+    s3_access = _make_s3_access()
+    for listing in (s3_access.list_objects, s3_access.keys, s3_access.dir):
+        s3_access.usage.reset()
+        listing(f"{usage_prefix}nothing_has_this_prefix/")
+        assert s3_access.usage.get_request_counts() == {("ListObjectsV2", standard_storage_class): 1}
+
+    no_bucket = S3Access(profile_name=test_awsimple_str, bucket_name="doesnotexist")
+    with pytest.raises(BucketNotFound):
+        no_bucket.list_objects()
+    assert no_bucket.usage.get_request_counts() == {("ListObjectsV2", standard_storage_class): 1}  # the request that S3 refused is the one that was made
 
 
 # AI-GENERATED TEST (Claude Code) - delete this line to make this test human-owned.
