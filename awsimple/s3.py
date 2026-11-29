@@ -257,18 +257,22 @@ class S3Access(CacheAccess):
                 time.sleep(self.retry_sleep_time)
         raise AWSimpleException(f"couldn't {description} after {self.retry_count} attempts")
 
-    def _list_contents(self, prefix: str) -> Iterator[Dict[str, Any]]:
+    def _list_contents(self, prefix: str, start_after: str = "") -> Iterator[Dict[str, Any]]:
         """
         List this S3 bucket (every page of the listing). Raises BucketNotFound if the bucket does not exist.
 
         The listing is the only request: S3 answers it with NoSuchBucket if there is no such bucket, so no request is made first to find out.
 
         :param prefix: only list objects that have this prefix in their keys ("" for all objects)
+        :param start_after: only list objects whose keys are after this one in the order of the listing ("" for all objects)
         :return: the "Contents" entries of the bucket listing, one per object
         """
         paginator = self.client.get_paginator("list_objects_v2")
+        listing: Dict[str, Any] = {"Bucket": self.bucket_name, "Prefix": prefix}
+        if start_after:
+            listing["StartAfter"] = start_after
         try:
-            for page in paginator.paginate(Bucket=self.bucket_name, Prefix=prefix):
+            for page in paginator.paginate(**listing):
                 yield from page.get("Contents", [])  # an empty bucket has no "Contents"
         except ClientError as e:
             if boto_error_to_string(e) == "NoSuchBucket":
@@ -622,24 +626,29 @@ class S3Access(CacheAccess):
         return object_exists
 
     @typechecked()
-    def list_objects(self, prefix: str = "") -> Dict[str, S3ListedObject]:
+    def list_objects(self, prefix: str = "", start_after: str = "") -> Dict[str, S3ListedObject]:
         """
         List the objects in this S3 bucket, with what the bucket listing itself gives for each one: size, modification time, ETag and storage class.
 
         This makes no request per object (a listing request returns up to 1000 objects), so use it instead of .dir() when that is all you need, e.g. to compare a bucket with
         local files. Use .dir() for all of an object's metadata, including its checksums. Raises BucketNotFound if the bucket does not exist.
 
+        A bucket is listed in the order of its keys (as UTF-8 bytes). With start_after, S3 starts the listing after that key, so what was listed before is not listed (or
+        paid for) again: e.g. give the last key of the previous listing to get the objects that were written since with keys after it. It does not have to be the key of
+        an object, and it is the whole key (it includes the prefix).
+
         :param prefix: only list objects that have this prefix in their keys (omit for all objects)
+        :param start_after: only list objects whose keys are after this key (omit for all objects)
         :return: a dict where key is the S3 key and the value is S3ListedObject, in the order of the bucket listing
         """
         # an object's storage class is not given by every S3 implementation when it is the default
         return {
             content["Key"]: S3ListedObject(content["Key"], content["Size"], content["LastModified"], content["ETag"][1:-1].lower(), content.get("StorageClass", "STANDARD"))
-            for content in self._list_contents(prefix)
+            for content in self._list_contents(prefix, start_after)
         }
 
     @typechecked()
-    def dir(self, prefix: str = "") -> Dict[str, S3ObjectMetadata]:
+    def dir(self, prefix: str = "", start_after: str = "") -> Dict[str, S3ObjectMetadata]:
         """
         Do a "directory" of an S3 bucket where the returned dict key is the S3 key and the value is an S3ObjectMetadata object.
 
@@ -647,20 +656,22 @@ class S3Access(CacheAccess):
         Use the faster .keys() method if all you need are the keys. Raises BucketNotFound if the bucket does not exist.
 
         :param prefix: only do a dir on objects that have this prefix in their keys (omit for all objects)
+        :param start_after: only do a dir on objects whose keys are after this key in the order of the bucket listing (omit for all objects, see .list_objects())
         :return: a dict where key is the S3 key and the value is S3ObjectMetadata
         """
-        return {content["Key"]: self.get_s3_object_metadata(content["Key"]) for content in self._list_contents(prefix)}
+        return {content["Key"]: self.get_s3_object_metadata(content["Key"]) for content in self._list_contents(prefix, start_after)}
 
-    def keys(self, prefix: str = "") -> List[str]:
+    def keys(self, prefix: str = "", start_after: str = "") -> List[str]:
         """
         List all the keys in this S3 Bucket.
 
         Note that this should be faster than .dir() if all you need are the keys and not the metadata. Raises BucketNotFound if the bucket does not exist.
 
         :param prefix: only do a dir on objects that have this prefix in their keys (omit for all objects)
+        :param start_after: only list keys that are after this key in the order of the bucket listing (omit for all keys, see .list_objects())
         :return: a sorted list of all the keys in this S3 Bucket (sorted for consistency)
         """
-        return sorted(content["Key"] for content in self._list_contents(prefix))
+        return sorted(content["Key"] for content in self._list_contents(prefix, start_after))
 
     # ------------------------------------------------------------------------------------------------------------------------------------------------------------------
     # objects: write and read
