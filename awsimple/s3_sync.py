@@ -8,7 +8,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
-from typing import Any, Dict, List, Union
+from typing import Any
 
 from s3transfer.subscribers import BaseSubscriber
 
@@ -42,7 +42,7 @@ class S3SyncObject:
     key: str
     size: int  # bytes
     outcome: S3SyncOutcome
-    local_path: Union[Path, None] = None  # the local file of this S3 object (None if its key can not be a local file)
+    local_path: Path | None = None  # the local file of this S3 object (None if its key can not be a local file)
     reason: str = ""  # why the object was skipped or failed
 
     def set_outcome(self, outcome: S3SyncOutcome, reason: str = "") -> None:
@@ -60,24 +60,24 @@ class S3SyncResult:
     The result of S3Access.sync_to_directory(): every object of the bucket listing with its outcome.
     """
 
-    objects: Dict[str, S3SyncObject] = field(default_factory=dict)  # by S3 key, in the order of the bucket listing
+    objects: dict[str, S3SyncObject] = field(default_factory=dict)  # by S3 key, in the order of the bucket listing
     stopped: bool = False  # True if a stop was requested before every download had started
 
-    def get_objects(self, outcome: Union[S3SyncOutcome, None] = None) -> List[S3SyncObject]:
+    def get_objects(self, outcome: S3SyncOutcome | None = None) -> list[S3SyncObject]:
         """
         :param outcome: an outcome, or None for every listed object
         :return: the objects with that outcome
         """
         return [sync_object for sync_object in self.objects.values() if outcome is None or sync_object.outcome == outcome]
 
-    def get_count(self, outcome: Union[S3SyncOutcome, None] = None) -> int:
+    def get_count(self, outcome: S3SyncOutcome | None = None) -> int:
         """
         :param outcome: an outcome, or None for every listed object
         :return: number of objects with that outcome
         """
         return len(self.get_objects(outcome))
 
-    def get_size(self, outcome: Union[S3SyncOutcome, None] = None) -> int:
+    def get_size(self, outcome: S3SyncOutcome | None = None) -> int:
         """
         :param outcome: an outcome, or None for every listed object
         :return: total size in bytes of the objects with that outcome
@@ -147,7 +147,7 @@ def is_local_file_current(local_path: Path, listed_object: S3ListedObject, size_
     return size_only or listed_object.mtime.timestamp() <= local_stat.st_mtime + mtime_abs_tol
 
 
-def plan_sync(listed_objects: Dict[str, S3ListedObject], dest_dir: Path, prefix: str, size_only: bool, mtime_abs_tol: float) -> Dict[str, S3SyncObject]:
+def plan_sync(listed_objects: dict[str, S3ListedObject], dest_dir: Path, prefix: str, size_only: bool, mtime_abs_tol: float) -> dict[str, S3SyncObject]:
     """
     Determine what a sync does with every listed S3 object, from the bucket listing and the local files only (no request per object).
 

@@ -13,7 +13,6 @@ import os
 import shutil
 from logging import getLogger
 from pathlib import Path
-from typing import Union
 
 from hashy import get_file_sha512
 
@@ -36,7 +35,7 @@ class S3ContentCache:
     evict it at any time). Anything else is a cache miss, never an error: the caller then downloads the S3 object and writes it to the cache with write().
     """
 
-    def __init__(self, cache_dir: Path, max_absolute_size: Union[int, None], max_free_portion: Union[float, None]) -> None:
+    def __init__(self, cache_dir: Path, max_absolute_size: int | None, max_free_portion: float | None) -> None:
         """
         :param cache_dir: cache directory (made when something is first written to the cache)
         :param max_absolute_size: the most the cache may hold in bytes (or None for no absolute maximum)
@@ -53,7 +52,7 @@ class S3ContentCache:
         """
         return Path(self.cache_dir, cache_index_dir_name, s3_object_metadata.get_identity_sha512())
 
-    def _get_content_sha512(self, s3_object_metadata: S3ObjectMetadata) -> Union[str, None]:
+    def _get_content_sha512(self, s3_object_metadata: S3ObjectMetadata) -> str | None:
         """
         Get the SHA-512 of an S3 object's contents: the S3 object's SHA-512 if it has one, otherwise the SHA-512 in the index.
 
@@ -72,7 +71,7 @@ class S3ContentCache:
             return None
         return content_sha512
 
-    def find(self, s3_object_metadata: S3ObjectMetadata) -> Union[Path, None]:
+    def find(self, s3_object_metadata: S3ObjectMetadata) -> Path | None:
         """
         Find an S3 object's contents in the cache, and mark them as used.
 
@@ -95,7 +94,7 @@ class S3ContentCache:
         lru_cache_mark_used(cache_path)
         return cache_path
 
-    def read(self, s3_object_metadata: S3ObjectMetadata) -> Union[bytes, None]:
+    def read(self, s3_object_metadata: S3ObjectMetadata) -> bytes | None:
         """
         Read an S3 object's contents from the cache.
 
@@ -130,7 +129,7 @@ class S3ContentCache:
         set_file_mtime(dest_path, s3_object_metadata.mtime)
         return True
 
-    def write(self, s3_object_metadata: S3ObjectMetadata, new_data: Union[Path, bytes], new_data_sha512: str) -> bool:
+    def write(self, s3_object_metadata: S3ObjectMetadata, new_data: Path | bytes, new_data_sha512: str) -> bool:
         """
         Write the contents of an S3 object that were just downloaded to the cache, in a file named with the SHA-512 of the contents. Raises AWSimpleException if the
         S3 object's SHA-512 is not the SHA-512 of the contents (S3 does not validate object metadata, so contents are only cached with the SHA-512 they have).

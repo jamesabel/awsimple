@@ -6,7 +6,7 @@ import os
 import sys
 import threading
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, NoReturn, Union
+from typing import TYPE_CHECKING, Any, NoReturn
 from logging import getLogger
 
 from typeguard import typechecked
@@ -101,7 +101,7 @@ def _moto_release() -> None:
                 _moto_state.saved_env = {}
 
 
-def boto_error_to_string(boto_error: BaseException) -> Union[str, None]:
+def boto_error_to_string(boto_error: BaseException) -> str | None:
     """
     Get a short string for a boto3 error: the AWS error code if the error has one (e.g. "NoSuchKey"), otherwise the error as a string.
 
@@ -127,11 +127,11 @@ class AWSAccess:
     @typechecked()
     def __init__(
         self,
-        resource_name: Union[str, None] = None,
-        profile_name: Union[str, None] = None,
-        aws_access_key_id: Union[str, None] = None,
-        aws_secret_access_key: Union[str, None] = None,
-        region_name: Union[str, None] = None,
+        resource_name: str | None = None,
+        profile_name: str | None = None,
+        aws_access_key_id: str | None = None,
+        aws_secret_access_key: str | None = None,
+        region_name: str | None = None,
     ) -> None:
         """
         AWSAccess - takes care of basic AWS access (e.g. session, client, resource), getting some basic AWS information, and mock support for testing.
@@ -155,7 +155,7 @@ class AWSAccess:
         self.region_name = region_name
 
         # string representation of AWS most recent error code
-        self.most_recent_error = None  # type: Union[str, None]
+        self.most_recent_error: str | None = None
 
         self._is_mocked = False
 
@@ -228,7 +228,7 @@ class AWSAccess:
         return Config(connect_timeout=timeout, read_timeout=timeout)
 
     @typechecked()
-    def get_region(self) -> Union[str, None]:
+    def get_region(self) -> str | None:
         """
         Get current selected AWS region
 
@@ -236,7 +236,7 @@ class AWSAccess:
         """
         return self.session.region_name
 
-    def get_access_key(self) -> Union[str, None]:
+    def get_access_key(self) -> str | None:
         """
         Get current access key string
 

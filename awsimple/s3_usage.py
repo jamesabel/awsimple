@@ -16,7 +16,7 @@ S3Access.client directly. They are taken from botocore's "after-call" event, so:
 from collections import defaultdict
 from enum import Enum
 from threading import Lock
-from typing import Any, Dict, Tuple, Union
+from typing import Any
 
 from typeguard import typechecked
 
@@ -64,8 +64,8 @@ class S3Usage:
 
     def __init__(self) -> None:
         self._lock = Lock()
-        self._request_counts: Dict[Tuple[str, str], int] = defaultdict(int)
-        self._download_sizes: Dict[str, int] = defaultdict(int)
+        self._request_counts: dict[tuple[str, str], int] = defaultdict(int)
+        self._download_sizes: dict[str, int] = defaultdict(int)
 
     def instrument(self, client: Any) -> None:
         """
@@ -75,7 +75,7 @@ class S3Usage:
         """
         client.meta.events.register("after-call.s3", self._after_call)
 
-    def _after_call(self, parsed: Dict[str, Any], model: Any, **kwargs: Any) -> None:
+    def _after_call(self, parsed: dict[str, Any], model: Any, **kwargs: Any) -> None:
         """
         botocore's "after-call" event: S3 has answered an API call.
 
@@ -103,7 +103,7 @@ class S3Usage:
                 self._download_sizes[storage_class] += download_size
 
     @typechecked()
-    def get_request_counts(self) -> Dict[Tuple[str, str], int]:
+    def get_request_counts(self) -> dict[tuple[str, str], int]:
         """
         :return: how many requests were made, by S3 API operation name and storage class, e.g. {("HeadObject", "GLACIER_IR"): 3}
         """
@@ -111,7 +111,7 @@ class S3Usage:
             return dict(self._request_counts)
 
     @typechecked()
-    def get_request_count(self, operation: Union[str, None] = None, storage_class: Union[str, None] = None) -> int:
+    def get_request_count(self, operation: str | None = None, storage_class: str | None = None) -> int:
         """
         :param operation: only count the requests of this S3 API operation (None for every operation)
         :param storage_class: only count the requests for objects of this storage class (None for every storage class)
@@ -124,19 +124,19 @@ class S3Usage:
         )
 
     @typechecked()
-    def get_tier_counts(self) -> Dict[Tuple[S3RequestTier, str], int]:
+    def get_tier_counts(self) -> dict[tuple[S3RequestTier, str], int]:
         """
         The requests as AWS prices them (see get_s3_request_tier()).
 
         :return: how many requests were made, by request tier and storage class, e.g. {(S3RequestTier.tier2, "GLACIER_IR"): 3}
         """
-        tier_counts: Dict[Tuple[S3RequestTier, str], int] = defaultdict(int)
+        tier_counts: dict[tuple[S3RequestTier, str], int] = defaultdict(int)
         for (operation, storage_class), count in self.get_request_counts().items():
             tier_counts[(get_s3_request_tier(operation), storage_class)] += count
         return dict(tier_counts)
 
     @typechecked()
-    def get_download_sizes(self) -> Dict[str, int]:
+    def get_download_sizes(self) -> dict[str, int]:
         """
         The bytes of S3 objects that S3 sent, which is what data transfer out and the retrieval fee of a storage class are charged for. A download that failed part
         way counts in full, and so does each attempt of one that was tried again.

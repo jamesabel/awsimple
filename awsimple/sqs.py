@@ -3,7 +3,7 @@ SQS Access
 """
 
 from dataclasses import dataclass
-from typing import List, Any, Dict, Union
+from typing import Any
 import time
 import statistics
 from datetime import timedelta
@@ -65,7 +65,7 @@ class SQSAccess(AWSAccess):
 
     @typechecked()
     def __init__(
-        self, queue_name: str, immediate_delete: bool = True, visibility_timeout: Union[int, None] = None, minimum_visibility_timeout: int = 0, auto_create: bool = False, **kwargs: Any
+        self, queue_name: str, immediate_delete: bool = True, visibility_timeout: int | None = None, minimum_visibility_timeout: int = 0, auto_create: bool = False, **kwargs: Any
     ) -> None:
         """
         SQS access
@@ -94,7 +94,7 @@ class SQSAccess(AWSAccess):
         self.minimum_nominal_work_time = 1.0  # minimum work time in seconds so we don't timeout too quickly, e.g. in case the user doesn't actually do any work
 
         # receive/delete times for messages (auto_delete set to False)
-        self.response_history: Dict[Any, Any] = {}
+        self.response_history: dict[Any, Any] = {}
 
         # We write the history out as a file so don't make this too big. We take the median (for the nominal run time) so make this big enough to tolerate a fair number of outliers.
         self.max_history = 20
@@ -269,7 +269,7 @@ class SQSAccess(AWSAccess):
                     oldest = handle
             del self.response_history[oldest]
 
-    def _receive_from_queue(self, max_number_of_messages: int, call_wait_time: int) -> Union[List[Any], None]:
+    def _receive_from_queue(self, max_number_of_messages: int, call_wait_time: int) -> list[Any] | None:
         """
         Make one receive call to SQS.
 
@@ -283,7 +283,7 @@ class SQSAccess(AWSAccess):
         return queue.receive_messages(MaxNumberOfMessages=max_number_of_messages, VisibilityTimeout=visibility_timeout, WaitTimeSeconds=call_wait_time)
 
     @typechecked()
-    def _receive(self, max_number_of_messages_parameter: Union[int, None] = None) -> List[SQSMessage]:
+    def _receive(self, max_number_of_messages_parameter: int | None = None) -> list[SQSMessage]:
         """
         Receive messages from the queue: one call that may be a long poll, then short polls until there are no more messages (or the maximum is reached).
 
@@ -294,7 +294,7 @@ class SQSAccess(AWSAccess):
             self._read_response_history()
 
         # receive the message(s)
-        messages = []  # type: List[Any]
+        messages: list[Any] = []
         continue_to_receive = True
         call_wait_time = self.sqs_call_wait_time  # first time through may be long poll, but after that it's a short poll
 
@@ -328,7 +328,7 @@ class SQSAccess(AWSAccess):
         return messages
 
     @typechecked()
-    def receive_message(self) -> Union[SQSMessage, None]:
+    def receive_message(self) -> SQSMessage | None:
         """
         receive SQS message from this queue
         :return: one SQSMessage if one available, else None
@@ -345,7 +345,7 @@ class SQSAccess(AWSAccess):
         return message
 
     @typechecked()
-    def receive_messages(self, max_messages: Union[int, None] = None) -> List[SQSMessage]:
+    def receive_messages(self, max_messages: int | None = None) -> list[SQSMessage]:
         """
         receive a (possibly empty) list of SQS messages from this queue
 
@@ -466,7 +466,7 @@ class SQSPollAccess(SQSAccess):
 
 
 @typechecked()
-def get_all_sqs_queues(prefix: str = "", **kwargs: Any) -> List[str]:
+def get_all_sqs_queues(prefix: str = "", **kwargs: Any) -> list[str]:
     """
     get all SQS queues
 

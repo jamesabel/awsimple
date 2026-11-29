@@ -2,7 +2,7 @@
 SNS Access
 """
 
-from typing import Union, Dict, Any
+from typing import Any
 
 from typeguard import typechecked
 
@@ -81,7 +81,7 @@ class SNSAccess(AWSAccess):
         self.client.delete_topic(TopicArn=self.get_arn())
 
     @typechecked()
-    def subscribe(self, subscriber: Union[str, SQSAccess]) -> str:
+    def subscribe(self, subscriber: str | SQSAccess) -> str:
         """
         Subscribe to an SNS topic
 
@@ -103,7 +103,7 @@ class SNSAccess(AWSAccess):
         return response["SubscriptionArn"]
 
     @typechecked()
-    def publish(self, message: str, subject: Union[str, None] = None, attributes: Union[dict, None] = None) -> str:
+    def publish(self, message: str, subject: str | None = None, attributes: dict | None = None) -> str:
         """
         publish to an existing SNS topic
 
@@ -113,7 +113,7 @@ class SNSAccess(AWSAccess):
         :return: message ID
         """
         topic = self.get_topic()
-        kwargs: Dict[str, Union[str, dict]] = {"Message": message}
+        kwargs: dict[str, str | dict] = {"Message": message}
         if subject is not None:
             kwargs["Subject"] = subject
         if attributes is not None:

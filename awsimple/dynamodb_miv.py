@@ -2,7 +2,6 @@
 DynamoDB access with a monotonically increasing value (MIV) as the sort key: DynamoDBMIVUI.
 """
 
-from typing import Union, Type
 import time
 from copy import deepcopy
 from logging import getLogger
@@ -28,7 +27,7 @@ def get_time_us() -> int:
 
 
 @typechecked()
-def miv_us_to_timestamp(miv_ui: Union[int, Decimal]) -> float:
+def miv_us_to_timestamp(miv_ui: int | Decimal) -> float:
     """
     Convert a miv uS int back to regular timestamp since epoch in seconds.
     :param miv_ui: MIV in uS as an int
@@ -51,9 +50,9 @@ class DynamoDBMIVUI(DynamoDBAccess):
     def create_table(  # type: ignore
         self,
         partition_key: str,
-        secondary_index: Union[str, None] = None,
-        partition_key_type: Union[Type[str], Type[int], Type[bytes]] = str,
-        secondary_key_type: Union[Type[str], Type[int], Type[bytes]] = str,
+        secondary_index: str | None = None,
+        partition_key_type: type[str] | type[int] | type[bytes] = str,
+        secondary_key_type: type[str] | type[int] | type[bytes] = str,
     ) -> bool:
         """
         Create the table, with the MIV as the sort key of the primary key.
@@ -67,7 +66,7 @@ class DynamoDBMIVUI(DynamoDBAccess):
         return super().create_table(partition_key, miv_string, secondary_index, partition_key_type, int, secondary_key_type)
 
     @typechecked()
-    def put_item(self, item: dict, time_us: Union[int, None] = None) -> None:
+    def put_item(self, item: dict, time_us: int | None = None) -> None:
         """
         Put (write) a DynamoDB table item with the miv automatically filled in.
 
@@ -117,7 +116,7 @@ class DynamoDBMIVUI(DynamoDBAccess):
         self._table_modified()
 
     @typechecked()
-    def get_most_senior_item(self, partition_key: str, partition_value: Union[str, int]) -> dict:
+    def get_most_senior_item(self, partition_key: str, partition_value: str | int) -> dict:
         """
         Get the most senior (greatest miv value) item for a given primary partition (hash) key. Raises DBItemNotFound if it doesn't exist.
         :return: most senior item
