@@ -67,7 +67,7 @@ class DynamoDBMIVUI(DynamoDBAccess):
         return super().create_table(partition_key, miv_string, secondary_index, partition_key_type, int, secondary_key_type)
 
     @typechecked()
-    def put_item(self, item: dict, time_us: Union[int, None] = None):
+    def put_item(self, item: dict, time_us: Union[int, None] = None) -> None:
         """
         Put (write) a DynamoDB table item with the miv automatically filled in.
 

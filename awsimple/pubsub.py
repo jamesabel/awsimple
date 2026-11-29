@@ -129,7 +129,7 @@ class _SubscriptionThread(Thread):
         self._exit_event = Event()
         self._new_event = new_event
 
-    def run(self):
+    def run(self) -> None:
         """
         Poll the SQS queue until an exit is requested.
         """
@@ -150,7 +150,7 @@ class _SubscriptionThread(Thread):
                 else:
                     self._new_event.set()
 
-    def request_exit(self):
+    def request_exit(self) -> None:
         """
         Request this thread to exit (it exits when its current poll of the queue returns).
         """
@@ -234,7 +234,7 @@ class _PubSub(Thread):
         """
         return self.sub_callback is not None or self.use_sub_queue
 
-    def run(self):
+    def run(self) -> None:
         """
         Run the thread (see _run()), recording the exception if one ends it.
         """
@@ -249,7 +249,7 @@ class _PubSub(Thread):
             log.error(f"pubsub thread failed,{self.channel=},{e!r}")
             raise
 
-    def _run(self):
+    def _run(self) -> None:
         """
         Create the SNS topic (and, for a subscriber, the SQS queue), then publish and deliver messages until an exit is requested.
         """

@@ -111,7 +111,7 @@ def serializable_object_to_json_as_bytes(json_serializable_object: Union[List, D
     return bytes(json.dumps(json_serializable_object, default=convert_serializable_special_cases).encode("UTF-8"))
 
 
-def _get_json_key(s3_key: str):
+def _get_json_key(s3_key: str) -> str:
     """
     get JSON key given an s3_key that may not have the .json extension
     :param s3_key: s3 key, potentially without the extension
@@ -131,7 +131,7 @@ class S3Access(CacheAccess):
     """
 
     @typechecked()
-    def __init__(self, bucket_name: Union[str, None] = None, **kwargs):
+    def __init__(self, bucket_name: Union[str, None] = None, **kwargs: Any) -> None:
         """
         S3 Access
 
@@ -191,7 +191,7 @@ class S3Access(CacheAccess):
         """
         return super()._get_config().merge(Config(max_pool_connections=s3_max_pool_connections))
 
-    def _create_client_and_resource(self, factory: Any, **kwargs) -> None:
+    def _create_client_and_resource(self, factory: Any, **kwargs: Any) -> None:
         """
         Make the boto3 client and resource, with the S3 API calls of both counted in this instance's usage. The resource has a client of its own.
 
@@ -202,7 +202,7 @@ class S3Access(CacheAccess):
         self.usage.instrument(self.client)
         self.usage.instrument(self.resource.meta.client)
 
-    def _create_session_client(self, service_name: str, **kwargs) -> Any:
+    def _create_session_client(self, service_name: str, **kwargs: Any) -> Any:
         """
         Make a further boto3 client from this instance's session, with its S3 API calls counted in this instance's usage.
 
@@ -216,7 +216,7 @@ class S3Access(CacheAccess):
         return client
 
     @typechecked()
-    def set_public_readable(self, public_readable: bool):
+    def set_public_readable(self, public_readable: bool) -> None:
         """
         Make the objects this instance writes from now on (and a bucket it creates) readable by anyone.
 
@@ -234,7 +234,7 @@ class S3Access(CacheAccess):
     # common parts of S3 accesses
     # ------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
-    def _retry(self, attempt: Callable[[int], bool], description: str, retry_on: Tuple[Type[BaseException], ...] = connection_errors):
+    def _retry(self, attempt: Callable[[int], bool], description: str, retry_on: Tuple[Type[BaseException], ...] = connection_errors) -> None:
         """
         Try an S3 transfer until it is successful, with a sleep between attempts. Raises AWSimpleException if every attempt fails.
 
@@ -285,7 +285,7 @@ class S3Access(CacheAccess):
             raise AWSimpleException(f"{self.bucket_name}/{s3_key} : the CRC64NVME of what was read is {body_crc64nvme} but the S3 object's is {s3_crc64nvme}")
         return body
 
-    def _write_object(self, data: bytes, s3_key: str, data_sha512: str, data_crc64nvme: str, retry: bool):
+    def _write_object(self, data: bytes, s3_key: str, data_sha512: str, data_crc64nvme: str, retry: bool) -> None:
         """
         Write bytes to an S3 object, and check that the S3 object has the length and the CRC64NVME of what was written. Raises AWSimpleException if it does not.
 
@@ -308,7 +308,7 @@ class S3Access(CacheAccess):
             _put()
         self._check_written_object(s3_key, len(data), data_crc64nvme)
 
-    def _check_written_object(self, s3_key: str, expected_size: int, expected_crc64nvme: str):
+    def _check_written_object(self, s3_key: str, expected_size: int, expected_crc64nvme: str) -> None:
         """
         Check that an S3 object that was just written has the length and the CRC64NVME of what was written. Raises AWSimpleException if it does not.
 
@@ -361,7 +361,7 @@ class S3Access(CacheAccess):
         file_path: Path,
         callback: Union[Callable[[int], None], None] = None,
         extra_args: Union[Dict[str, Any], None] = None,
-    ):
+    ) -> None:
         """
         Download an S3 object to a file with a transfer manager, and wait for it. The transfer manager is given the size and ETag from the metadata, so it makes no
         metadata request of its own: the metadata request the caller made is the only one. Every download of awsimple to a file is done here. What was downloaded is
@@ -679,7 +679,7 @@ class S3Access(CacheAccess):
         return self.read_string(s3_key).splitlines()
 
     @typechecked()
-    def write_string(self, input_str: str, s3_key: str):
+    def write_string(self, input_str: str, s3_key: str) -> None:
         """
         Write a string to an S3 object
 
@@ -691,7 +691,7 @@ class S3Access(CacheAccess):
         self._write_object(input_bytes, s3_key, get_bytes_sha512(input_bytes), get_bytes_crc64nvme(input_bytes), retry=False)
 
     @typechecked()
-    def write_lines(self, input_lines: List[str], s3_key: str):
+    def write_lines(self, input_lines: List[str], s3_key: str) -> None:
         """
         Write a list of strings to an S3 bucket
 
@@ -701,7 +701,7 @@ class S3Access(CacheAccess):
         self.write_string("\n".join(input_lines), s3_key)
 
     @typechecked()
-    def delete_object(self, s3_key: str):
+    def delete_object(self, s3_key: str) -> None:
         """
         Delete an S3 object
 
@@ -750,7 +750,7 @@ class S3Access(CacheAccess):
         return True
 
     @typechecked()
-    def upload_object_as_json(self, json_serializable_object: Union[List, Dict], s3_key: str, force=False) -> bool:
+    def upload_object_as_json(self, json_serializable_object: Union[List, Dict], s3_key: str, force: bool = False) -> bool:
         """
         Upload a serializable Python object to an S3 object
 

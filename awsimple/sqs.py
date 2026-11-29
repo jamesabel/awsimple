@@ -30,20 +30,20 @@ class SQSMessage:
     _m: Any  # AWS message itself (from boto3)
     _q: Any  # SQSAccess instance
 
-    def delete(self):
+    def delete(self) -> None:
         """
         Delete this message from the queue (call this when the work for the message is done, unless the queue deletes messages immediately).
         """
         self._m.delete()  # boto3
         self._q._update_response_history(self.get_id())
 
-    def get_id(self):
+    def get_id(self) -> str:
         """
         :return: the AWS message ID
         """
         return self._m.message_id
 
-    def get_aws_message(self):
+    def get_aws_message(self) -> Any:
         """
         :return: the native AWS message (from boto3)
         """
@@ -64,7 +64,9 @@ class SQSAccess(AWSAccess):
     """
 
     @typechecked()
-    def __init__(self, queue_name: str, immediate_delete: bool = True, visibility_timeout: Union[int, None] = None, minimum_visibility_timeout: int = 0, auto_create: bool = False, **kwargs):
+    def __init__(
+        self, queue_name: str, immediate_delete: bool = True, visibility_timeout: Union[int, None] = None, minimum_visibility_timeout: int = 0, auto_create: bool = False, **kwargs: Any
+    ) -> None:
         """
         SQS access
 
@@ -178,7 +180,7 @@ class SQSAccess(AWSAccess):
             url = None
         return url
 
-    def delete_queue(self):
+    def delete_queue(self) -> None:
         """
         delete queue
         """
@@ -352,7 +354,7 @@ class SQSAccess(AWSAccess):
         """
         return self._receive(max_messages)
 
-    def _update_response_history(self, message_id: str):
+    def _update_response_history(self, message_id: str) -> None:
         """
         update response history
 
@@ -373,7 +375,7 @@ class SQSAccess(AWSAccess):
                 log.info(f'"{file_path}" : {e}')
 
     @typechecked()
-    def send(self, message: str):
+    def send(self, message: str) -> None:
         """
         Send SQS message. If the queue doesn't exist, it will be created.
 
@@ -403,7 +405,7 @@ class SQSAccess(AWSAccess):
         return "" if queue is None else queue.attributes["QueueArn"]
 
     @typechecked()
-    def add_permission(self, source_arn: str):
+    def add_permission(self, source_arn: str) -> None:
         """
         allow source (e.g. SNS topic) to send to this SQS queue
 
@@ -430,7 +432,7 @@ class SQSAccess(AWSAccess):
         log.info(f"{policy_string=}")
         self.client.set_queue_attributes(QueueUrl=queue.url, Attributes={"Policy": policy_string})
 
-    def purge(self):
+    def purge(self) -> None:
         """
         purge all messages in the queue
         """
@@ -454,7 +456,7 @@ class SQSPollAccess(SQSAccess):
     SQS Access with long polling.
     """
 
-    def __init__(self, queue_name: str, **kwargs):
+    def __init__(self, queue_name: str, **kwargs: Any) -> None:
         """
         :param queue_name: queue name
         :param kwargs: kwargs to send to SQSAccess
@@ -464,7 +466,7 @@ class SQSPollAccess(SQSAccess):
 
 
 @typechecked()
-def get_all_sqs_queues(prefix: str = "", **kwargs) -> List[str]:
+def get_all_sqs_queues(prefix: str = "", **kwargs: Any) -> List[str]:
     """
     get all SQS queues
 

@@ -95,8 +95,10 @@ include = ["/awsimple", "/README.md", "/LICENSE"]
 line-length = 192
 
 [tool.ruff.lint]
-# E and W: pycodestyle, F: pyflakes, C90: mccabe complexity
-select = ["E", "F", "W", "C90"]
+# E and W: pycodestyle, F: pyflakes, C90: mccabe complexity, ANN: every function has annotations for its parameters and its result
+select = ["E", "F", "W", "C90", "ANN"]
+# ANN401: Any is what a boto3 object is, and what the keyword arguments that are passed on to boto3 are
+ignore = ["ANN401"]
 
 [tool.ruff.lint.mccabe]
 # functions that were over the limit when it was first enforced are marked "noqa: C901"
@@ -105,6 +107,11 @@ max-complexity = 10
 [tool.ruff.lint.per-file-ignores]
 # imports names in order to re-export them (awsimple/__init__.py does too, but lists them in __all__, which ruff checks)
 "test_awsimple/__init__.py" = ["F401"]
+# only the library has to be annotated in full: an application sees its signatures (the package has a py.typed)
+"test_awsimple/*" = ["ANN"]
+"examples/*" = ["ANN"]
+"scripts/*" = ["ANN"]
+"doc_source/*" = ["ANN"]
 
 [tool.pytest.ini_options]
 # only collect the test suite - the examples directory contains scripts (e.g. aws_access_test.py) that match

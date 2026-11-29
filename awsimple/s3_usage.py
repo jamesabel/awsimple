@@ -62,12 +62,12 @@ class S3Usage:
     It is safe to use from several threads: a sync and a verification make requests from many.
     """
 
-    def __init__(self):
+    def __init__(self) -> None:
         self._lock = Lock()
         self._request_counts: Dict[Tuple[str, str], int] = defaultdict(int)
         self._download_sizes: Dict[str, int] = defaultdict(int)
 
-    def instrument(self, client: Any):
+    def instrument(self, client: Any) -> None:
         """
         Count the S3 API calls of a boto3 S3 client from now on.
 
@@ -75,7 +75,7 @@ class S3Usage:
         """
         client.meta.events.register("after-call.s3", self._after_call)
 
-    def _after_call(self, parsed: Dict[str, Any], model: Any, **kwargs):
+    def _after_call(self, parsed: Dict[str, Any], model: Any, **kwargs: Any) -> None:
         """
         botocore's "after-call" event: S3 has answered an API call.
 
@@ -89,7 +89,7 @@ class S3Usage:
         self.record(operation, parsed.get("StorageClass", standard_storage_class), parsed.get("ContentLength", 0) if is_object_read else 0)
 
     @typechecked()
-    def record(self, operation: str, storage_class: str = standard_storage_class, download_size: int = 0):
+    def record(self, operation: str, storage_class: str = standard_storage_class, download_size: int = 0) -> None:
         """
         Count one S3 request.
 
@@ -153,7 +153,7 @@ class S3Usage:
         """
         return sum(self.get_download_sizes().values())
 
-    def reset(self):
+    def reset(self) -> None:
         """
         Start counting from zero again.
         """

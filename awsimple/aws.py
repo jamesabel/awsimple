@@ -6,7 +6,7 @@ import os
 import sys
 import threading
 from dataclasses import dataclass, field
-from typing import Union, Any
+from typing import TYPE_CHECKING, Any, NoReturn, Union
 from logging import getLogger
 
 from typeguard import typechecked
@@ -16,6 +16,9 @@ from botocore.credentials import Credentials
 
 from awsimple import __application_name__, is_mock
 from .exceptions import AWSimpleException  # noqa: F401  (re-exported for backwards compatibility)
+
+if TYPE_CHECKING:
+    from botocore.config import Config
 
 log = getLogger(__application_name__)
 
@@ -48,7 +51,7 @@ _client_creation_lock = threading.Lock()
 services_without_resource = ("logs", "rds")
 
 
-def _make_moto_s3_safe_for_threads():
+def _make_moto_s3_safe_for_threads() -> None:
     """
     Stop the moto mock of S3 from reloading its moto.s3.urls module on every request. A reload takes the module out of sys.modules for a moment, so S3 requests made from
     threads at once (e.g. the parts of a download, or S3Access.sync_to_directory()) now and then fail with "ImportError: module moto.s3.urls not in sys.modules". That is
@@ -61,7 +64,7 @@ def _make_moto_s3_safe_for_threads():
     setattr(S3Backend, "_url_module", property(lambda _unused_self: moto_s3_urls))
 
 
-def _moto_acquire():
+def _moto_acquire() -> None:
     """
     Start using the moto mock. The first use starts the mock and sets the AWS environment variables to test values (the real ones are saved).
     """
@@ -79,7 +82,7 @@ def _moto_acquire():
         _moto_state.count += 1
 
 
-def _moto_release():
+def _moto_release() -> None:
     """
     Stop using the moto mock. When the last user stops, the mock is stopped and the AWS environment variables are restored.
     """
@@ -98,7 +101,7 @@ def _moto_release():
                 _moto_state.saved_env = {}
 
 
-def boto_error_to_string(boto_error) -> Union[str, None]:
+def boto_error_to_string(boto_error: BaseException) -> Union[str, None]:
     """
     Get a short string for a boto3 error: the AWS error code if the error has one (e.g. "NoSuchKey"), otherwise the error as a string.
 
@@ -129,7 +132,7 @@ class AWSAccess:
         aws_access_key_id: Union[str, None] = None,
         aws_secret_access_key: Union[str, None] = None,
         region_name: Union[str, None] = None,
-    ):
+    ) -> None:
         """
         AWSAccess - takes care of basic AWS access (e.g. session, client, resource), getting some basic AWS information, and mock support for testing.
 
@@ -171,7 +174,7 @@ class AWSAccess:
         else:
             self._create_aws_client_and_resource()
 
-    def _create_client_and_resource(self, factory: Any, **kwargs) -> None:
+    def _create_client_and_resource(self, factory: Any, **kwargs: Any) -> None:
         """
         Make the boto3 client, and the resource if the service has one, for this instance's service.
 
@@ -184,7 +187,7 @@ class AWSAccess:
                 if self.resource_name not in services_without_resource:
                     self.resource = factory.resource(self.resource_name, **kwargs)
 
-    def _create_session_client(self, service_name: str, **kwargs) -> Any:
+    def _create_session_client(self, service_name: str, **kwargs: Any) -> Any:
         """
         Make a further boto3 client from this instance's session (so its profile, keys and region are used), one at a time in the process (see _client_creation_lock).
 
@@ -196,7 +199,7 @@ class AWSAccess:
             session: Any = self.session  # the service name is not a literal here, which is what the boto3 type stubs are written for
             return session.client(service_name, **kwargs)
 
-    def _create_mock_client_and_resource(self, boto3) -> None:
+    def _create_mock_client_and_resource(self, boto3: Any) -> None:
         """
         Make the client and resource for the moto mock.
 
@@ -215,7 +218,7 @@ class AWSAccess:
         """
         self._create_client_and_resource(self.session, config=self._get_config())
 
-    def _get_config(self):
+    def _get_config(self) -> "Config":
         """
         :return: the botocore configuration for AWS clients and resources (with timeouts long enough for slow connections)
         """
@@ -246,7 +249,7 @@ class AWSAccess:
         access_key = _credentials.access_key
         return access_key
 
-    def get_account_id(self):
+    def get_account_id(self) -> NoReturn:
         """
         Get AWS account ID *** HAS BEEN REMOVED ***
 
@@ -280,13 +283,13 @@ class AWSAccess:
         """
         return self._is_mocked
 
-    def clear_most_recent_error(self):
+    def clear_most_recent_error(self) -> None:
         """
         Clear the most recent AWS error (self.most_recent_error).
         """
         self.most_recent_error = None
 
-    def __del__(self):
+    def __del__(self) -> None:
         """
         Stop using the moto mock, if this instance uses it.
         """

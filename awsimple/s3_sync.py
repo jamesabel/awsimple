@@ -8,7 +8,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
-from typing import Dict, List, Union
+from typing import Any, Dict, List, Union
 
 from s3transfer.subscribers import BaseSubscriber
 
@@ -45,7 +45,7 @@ class S3SyncObject:
     local_path: Union[Path, None] = None  # the local file of this S3 object (None if its key can not be a local file)
     reason: str = ""  # why the object was skipped or failed
 
-    def set_outcome(self, outcome: S3SyncOutcome, reason: str = ""):
+    def set_outcome(self, outcome: S3SyncOutcome, reason: str = "") -> None:
         """
         :param outcome: what the sync did with this object
         :param reason: why (for skipped and failed)
@@ -91,13 +91,13 @@ class ProvideMetadataSubscriber(BaseSubscriber):
     fail a download in parts if the S3 object is written again during the download.
     """
 
-    def __init__(self, s3_object_metadata: S3ObjectMetadata):
+    def __init__(self, s3_object_metadata: S3ObjectMetadata) -> None:
         """
         :param s3_object_metadata: metadata of the S3 object that is downloaded
         """
         self.s3_object_metadata = s3_object_metadata
 
-    def on_queued(self, future, **kwargs):
+    def on_queued(self, future: Any, **kwargs: Any) -> None:
         """
         Called by the transfer manager when the transfer is queued (before it would request the metadata).
         """

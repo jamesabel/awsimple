@@ -10,7 +10,7 @@ import datetime
 from pathlib import Path
 import os
 from os.path import getsize, getmtime
-from typing import List, Union, Any, Type, Dict, Callable, Generator
+from typing import List, Tuple, Union, Any, Type, Dict, Callable, Generator
 from pprint import pformat
 from itertools import islice
 import json
@@ -81,7 +81,7 @@ def get_accommodated_clock_skew() -> float:
     return 100.0  # seconds
 
 
-def convert_serializable_special_cases(o):
+def convert_serializable_special_cases(o: Any) -> Union[str, int, float]:
     """
     Convert an object to a type that is fairly generally serializable (e.g. json serializable).
     This only handles the cases that need converting.  The json module handles all the rest.
@@ -120,7 +120,7 @@ def convert_serializable_special_cases(o):
 
 
 @typechecked()
-def dynamodb_to_json(item, indent=None) -> str:
+def dynamodb_to_json(item: Any, indent: Union[int, str, None] = None) -> str:
     """
     Convert a DynamoDB item to JSON
 
@@ -132,7 +132,7 @@ def dynamodb_to_json(item, indent=None) -> str:
 
 
 @typechecked()
-def dynamodb_to_dict(item) -> dict:
+def dynamodb_to_dict(item: Any) -> dict:
     """
 
     Convert a DynamoDB item to a serializable dict
@@ -260,12 +260,12 @@ class DBItemNotFound(AWSimpleException):
     Raised when a DynamoDB item does not exist.
     """
 
-    def __init__(self, key):
+    def __init__(self, key: Any) -> None:
         self.key = key
         self.message = "Item not found"
         super().__init__(self.message)
 
-    def __str__(self):
+    def __str__(self) -> str:
         return f"{self.key=} {self.message}"
 
 
@@ -274,7 +274,7 @@ class DynamoDBTableNotFound(AWSimpleException):
     DynamoDB Table Not Found exception (doesn't require access to a boto3 client instance).
     """
 
-    def __init__(self, table_name: str):
+    def __init__(self, table_name: str) -> None:
         self.table_name = table_name
         self.message = f'Table "{self.table_name}" not found'
         super().__init__(self.message)
@@ -301,7 +301,7 @@ class DynamoDBAccess(CacheAccess):
     """
 
     @typechecked()
-    def __init__(self, table_name: Union[str, None] = None, **kwargs):
+    def __init__(self, table_name: Union[str, None] = None, **kwargs: Any) -> None:
         """
         AWS DynamoDB access
 
@@ -343,7 +343,7 @@ class DynamoDBAccess(CacheAccess):
         except self.client.exceptions.ResourceNotFoundException as e:
             raise DynamoDBTableNotFound(str(self.table_name)) from e
 
-    def _table_modified(self):
+    def _table_modified(self) -> None:
         """
         Record that the table was modified now (in the metadata table), which is what invalidates a cached table scan. Called after every write to the table.
         """
@@ -478,7 +478,7 @@ class DynamoDBAccess(CacheAccess):
         cache_file_path = Path(self.cache_dir, f"{self.table_name}.pickle")
         return cache_file_path
 
-    def _write_scan_cache(self, cache_file_path: Path, table_data: list):
+    def _write_scan_cache(self, cache_file_path: Path, table_data: list) -> None:
         """
         Write a table scan to its cache file. The write is atomic, so the cache file never has part of a pickle in it.
 
@@ -702,7 +702,7 @@ class DynamoDBAccess(CacheAccess):
             self._secondary_indexes_cache = secondary_indexes
         return self._secondary_indexes_cache
 
-    def _query(self, comp: str, *args) -> List[dict]:
+    def _query(self, comp: str, *args: Any) -> List[dict]:
         """
         Query the table with key, value pairs. The first parameter pairs should be the primary key's key/value pairs.  Also supports secondary indexes.
 
@@ -748,7 +748,7 @@ class DynamoDBAccess(CacheAccess):
 
         return results
 
-    def _args_kwargs(self, _args, _kwargs):
+    def _args_kwargs(self, _args: Tuple[Any, ...], _kwargs: Dict[str, Any]) -> Tuple[Any, ...]:
         """
         convert args and kwargs to a list of args for use by query methods
         :param _args: *args
@@ -761,7 +761,7 @@ class DynamoDBAccess(CacheAccess):
             args = args + (v,)
         return args
 
-    def query(self, *args, **kwargs) -> List[dict]:
+    def query(self, *args: Any, **kwargs: Any) -> List[dict]:
         """
         Query exact match using arg pairs or keyword args. Primary or secondary indexes allowed.
 
@@ -771,7 +771,7 @@ class DynamoDBAccess(CacheAccess):
         args = self._args_kwargs(args, kwargs)
         return self._query("eq", *args)
 
-    def query_begins_with(self, *args, **kwargs) -> List[dict]:
+    def query_begins_with(self, *args: Any, **kwargs: Any) -> List[dict]:
         """
         Query if begins with using arg pairs or keyword args. Primary or secondary indexes allowed.
 
@@ -783,7 +783,7 @@ class DynamoDBAccess(CacheAccess):
 
     @typechecked()
     def query_one(
-        self, partition_key: Union[str, None] = None, partition_value=None, direction: QuerySelection = QuerySelection.highest, secondary_index_name: Union[str, None] = None
+        self, partition_key: Union[str, None] = None, partition_value: Any = None, direction: QuerySelection = QuerySelection.highest, secondary_index_name: Union[str, None] = None
     ) -> Union[dict, None]:
         """
         Query and return one or none items, optionally using the sort key to provide either the start or end of the ordered (sorted) set of items.
@@ -861,7 +861,7 @@ class DynamoDBAccess(CacheAccess):
         return table_exists
 
     @typechecked()
-    def put_item(self, item: dict):
+    def put_item(self, item: dict) -> None:
         """
         Put (write) a DynamoDB table dict item.
 
@@ -871,7 +871,7 @@ class DynamoDBAccess(CacheAccess):
             self._get_table().put_item(Item=item)
             self._table_modified()
 
-    def put_item_if_not_exists(self, item: dict):
+    def put_item_if_not_exists(self, item: dict) -> None:
         """
         Put (write) a DynamoDB table dict item if it doesn't already exist.  If the item already exists, it is not modified and DynamoDBItemAlreadyExists is raised.
 
@@ -923,7 +923,9 @@ class DynamoDBAccess(CacheAccess):
         return item
 
     # cant' do a @typechecked() since optional item requires a single type
-    def delete_item(self, partition_key: Union[str, None] = None, partition_value: Union[str, int, None] = None, sort_key: Union[str, None] = None, sort_value: Union[str, int, None] = None):
+    def delete_item(
+        self, partition_key: Union[str, None] = None, partition_value: Union[str, int, None] = None, sort_key: Union[str, None] = None, sort_value: Union[str, int, None] = None
+    ) -> None:
         """
         Delete table item
 
@@ -944,7 +946,7 @@ class DynamoDBAccess(CacheAccess):
         sort_key: Union[str, None] = None,
         sort_value: Union[str, int, None] = None,
         item: Union[dict, None] = None,
-    ):
+    ) -> None:
         """
         Upsert (update or insert) table item
 
@@ -1006,7 +1008,7 @@ class DynamoDBAccess(CacheAccess):
         return count
 
     @typechecked()
-    def dump_to_csv(self, file_path: Path):
+    def dump_to_csv(self, file_path: Path) -> None:
         """
         Dump the table to a CSV file.
 
@@ -1052,7 +1054,7 @@ class _DynamoDBMetadataTable(DynamoDBAccess):
     """
 
     @typechecked()
-    def __init__(self, service: str, service_name: str, **kwargs):
+    def __init__(self, service: str, service_name: str, **kwargs: Any) -> None:
         """
         :param service: the service the metadata is for, e.g. "dynamodb" or "sqs"
         :param service_name: what the metadata is for, e.g. a table name or a queue name
@@ -1066,13 +1068,13 @@ class _DynamoDBMetadataTable(DynamoDBAccess):
         self.mtime_human_string = "mtime_human"
         super().__init__(metadata_table_name, **kwargs)
 
-    def create_metadata_table(self):
+    def create_metadata_table(self) -> None:
         """
         Create the metadata table (if it does not exist).
         """
         self.create_table(partition_key=self.primary_partition_key, sort_key=self.primary_sort_key, partition_key_type=str, sort_key_type=str)
 
-    def update_table_mtime(self):
+    def update_table_mtime(self) -> None:
         """
         Update a table's mtime in the metadata table.  Creates metadata table if it doesn't exist.
         """
