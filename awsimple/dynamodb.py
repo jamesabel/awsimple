@@ -10,7 +10,8 @@ import datetime
 from pathlib import Path
 import os
 from os.path import getsize, getmtime
-from typing import List, Tuple, Union, Any, Type, Dict, Callable, Generator
+from typing import Any
+from collections.abc import Callable, Generator
 from pprint import pformat
 from itertools import islice
 import json
@@ -81,7 +82,7 @@ def get_accommodated_clock_skew() -> float:
     return 100.0  # seconds
 
 
-def convert_serializable_special_cases(o: Any) -> Union[str, int, float]:
+def convert_serializable_special_cases(o: Any) -> str | int | float:
     """
     Convert an object to a type that is fairly generally serializable (e.g. json serializable).
     This only handles the cases that need converting.  The json module handles all the rest.
@@ -120,7 +121,7 @@ def convert_serializable_special_cases(o: Any) -> Union[str, int, float]:
 
 
 @typechecked()
-def dynamodb_to_json(item: Any, indent: Union[int, str, None] = None) -> str:
+def dynamodb_to_json(item: Any, indent: int | str | None = None) -> str:
     """
     Convert a DynamoDB item to JSON
 
@@ -158,7 +159,7 @@ def _mapping_to_dynamodb(input_value: Any, convert_images: bool, raise_exception
     return resp
 
 
-def _number_to_dynamodb(input_value: Union[float, int]) -> decimal.Decimal:
+def _number_to_dynamodb(input_value: float | int) -> decimal.Decimal:
     """
     Convert a number to the Decimal that boto3 uses for DynamoDB numbers.
     """
@@ -281,7 +282,7 @@ class DynamoDBTableNotFound(AWSimpleException):
 
 
 @typechecked()
-def _is_valid_db_pickled_file(file_path: Path, cache_life: Union[float, int, None]) -> bool:
+def _is_valid_db_pickled_file(file_path: Path, cache_life: float | int | None) -> bool:
     """
     Determine if a cached table scan can be used.
 
@@ -301,7 +302,7 @@ class DynamoDBAccess(CacheAccess):
     """
 
     @typechecked()
-    def __init__(self, table_name: Union[str, None] = None, **kwargs: Any) -> None:
+    def __init__(self, table_name: str | None = None, **kwargs: Any) -> None:
         """
         AWS DynamoDB access
 
@@ -313,8 +314,8 @@ class DynamoDBAccess(CacheAccess):
         self.secondary_index_postfix = "-index"
 
         # per-instance caches (do not use functools.lru_cache on methods - it holds a global reference to self, so instances are never garbage collected)
-        self._primary_keys_cache = None  # type: Union[Dict[KeyType, str], None]
-        self._secondary_indexes_cache = None  # type: Union[List[Dict[KeyType, str]], None]
+        self._primary_keys_cache: dict[KeyType, str] | None = None
+        self._secondary_indexes_cache: list[dict[KeyType, str]] | None = None
 
         self.table_name = table_name  # can be None (the default) if we're only doing things that don't require a table name such as get_table_names()
 
@@ -350,7 +351,7 @@ class DynamoDBAccess(CacheAccess):
         if self.metadata_table is not None:
             self.metadata_table.update_table_mtime()
 
-    def _get_item_key(self, partition_key: Union[str, None], partition_value: Union[str, int, None], sort_key: Union[str, None], sort_value: Union[str, int, None]) -> Dict[str, Any]:
+    def _get_item_key(self, partition_key: str | None, partition_value: str | int | None, sort_key: str | None, sort_value: str | int | None) -> dict[str, Any]:
         """
         Make the primary key of an item, as boto3 takes it.
 
@@ -364,13 +365,13 @@ class DynamoDBAccess(CacheAccess):
             partition_key = self.get_primary_partition_key()
         if sort_key is None and sort_value is not None:
             sort_key = self.get_primary_sort_key()
-        key = {partition_key: partition_value}  # type: Dict[str, Any]
+        key: dict[str, Any] = {partition_key: partition_value}
         if sort_key is not None:
             key[sort_key] = sort_value
         return key
 
     @typechecked()
-    def get_table_names(self) -> List[str]:
+    def get_table_names(self) -> list[str]:
         """
         get all DynamoDB tables
 
@@ -395,7 +396,7 @@ class DynamoDBAccess(CacheAccess):
 
         return table_names
 
-    def rows_to_dict(self, rows: list, sort_key: Union[Callable, None] = None) -> dict:
+    def rows_to_dict(self, rows: list, sort_key: Callable | None = None) -> dict:
         """
         Get table rows as a sorted dict. dict key is the DynamoDB primary key, either as a single value (if only Partition Key used) or a 2 element named tuple (if Partition and Sort key
         used). Input row ends up being sorted.
@@ -460,7 +461,7 @@ class DynamoDBAccess(CacheAccess):
         return items
 
     @typechecked()
-    def scan_table_as_dict(self, sort_key: Union[Callable, None] = None) -> dict:
+    def scan_table_as_dict(self, sort_key: Callable | None = None) -> dict:
         """
         Scan table and return result as a dict with the key being the table's Primary Key.
 
@@ -571,7 +572,7 @@ class DynamoDBAccess(CacheAccess):
         return item_count
 
     @typechecked()
-    def scan_table_cached_as_dict(self, invalidate_cache: bool = False, sort_key: Union[Callable, None] = None) -> dict:
+    def scan_table_cached_as_dict(self, invalidate_cache: bool = False, sort_key: Callable | None = None) -> dict:
         """
         Scan table and return result as a dict with the key being the table's Primary Key.
 
@@ -585,11 +586,11 @@ class DynamoDBAccess(CacheAccess):
     def create_table(
         self,
         partition_key: str,
-        sort_key: Union[str, None] = None,
-        secondary_index: Union[str, None] = None,
-        partition_key_type: Union[Type[str], Type[int], Type[bytes]] = str,
-        sort_key_type: Union[Type[str], Type[int], Type[bytes]] = str,
-        secondary_key_type: Union[Type[str], Type[int], Type[bytes]] = str,
+        sort_key: str | None = None,
+        secondary_index: str | None = None,
+        partition_key_type: type[str] | type[int] | type[bytes] = str,
+        sort_key_type: type[str] | type[int] | type[bytes] = str,
+        secondary_key_type: type[str] | type[int] | type[bytes] = str,
     ) -> bool:
         """
         Create a DynamoDB table.
@@ -623,12 +624,12 @@ class DynamoDBAccess(CacheAccess):
                 key_schema.append(sort_schema)
             log.info(pformat(key_schema, indent=4))
 
-            kwargs = {
+            kwargs: dict[str, Any] = {
                 "AttributeDefinitions": attribute_definitions,
                 "KeySchema": key_schema,
                 "BillingMode": "PAY_PER_REQUEST",  # on-demand
                 "TableName": self.table_name,
-            }  # type: Dict[str, Any]
+            }
 
             # add a secondary index, if requested
             if secondary_index is not None:
@@ -651,7 +652,7 @@ class DynamoDBAccess(CacheAccess):
 
         return created
 
-    def _get_keys_from_schema(self, table_schema: List) -> Dict[KeyType, str]:
+    def _get_keys_from_schema(self, table_schema: list) -> dict[KeyType, str]:
         """
         :param table_schema: an AWS key schema
         :return: the key names by key type
@@ -661,7 +662,7 @@ class DynamoDBAccess(CacheAccess):
             key_schema[aws_name_to_key_type[table_key_schema["KeyType"]]] = table_key_schema["AttributeName"]
         return key_schema
 
-    def get_primary_keys_dict(self) -> Dict[KeyType, str]:
+    def get_primary_keys_dict(self) -> dict[KeyType, str]:
         """
         Get the table's primary keys (cached per instance). Raise TableNotFound if table does not exist.
 
@@ -681,14 +682,14 @@ class DynamoDBAccess(CacheAccess):
         primary_keys = self.get_primary_keys_dict()
         return primary_keys[KeyType.partition]
 
-    def get_primary_sort_key(self) -> Union[str, None]:
+    def get_primary_sort_key(self) -> str | None:
         """
         :return: the name of the primary key's sort key (None if it has none)
         """
         primary_keys = self.get_primary_keys_dict()
         return primary_keys.get(KeyType.sort)
 
-    def get_secondary_indexes(self) -> List[Dict[KeyType, str]]:
+    def get_secondary_indexes(self) -> list[dict[KeyType, str]]:
         """
         Get the secondary indexes as a list of dicts with the key as the KeyType (cached per instance).
 
@@ -702,7 +703,7 @@ class DynamoDBAccess(CacheAccess):
             self._secondary_indexes_cache = secondary_indexes
         return self._secondary_indexes_cache
 
-    def _query(self, comp: str, *args: Any) -> List[dict]:
+    def _query(self, comp: str, *args: Any) -> list[dict]:
         """
         Query the table with key, value pairs. The first parameter pairs should be the primary key's key/value pairs.  Also supports secondary indexes.
 
@@ -726,7 +727,7 @@ class DynamoDBAccess(CacheAccess):
             if key not in primary_keys.values():
                 secondary_index_name = f"{key}{self.secondary_index_postfix}"
 
-        kwargs = {"KeyConditionExpression": key_condition_expression}  # type: Dict[str, Any]
+        kwargs: dict[str, Any] = {"KeyConditionExpression": key_condition_expression}
         if secondary_index_name is not None:
             kwargs["IndexName"] = secondary_index_name
 
@@ -748,7 +749,7 @@ class DynamoDBAccess(CacheAccess):
 
         return results
 
-    def _args_kwargs(self, _args: Tuple[Any, ...], _kwargs: Dict[str, Any]) -> Tuple[Any, ...]:
+    def _args_kwargs(self, _args: tuple[Any, ...], _kwargs: dict[str, Any]) -> tuple[Any, ...]:
         """
         convert args and kwargs to a list of args for use by query methods
         :param _args: *args
@@ -761,7 +762,7 @@ class DynamoDBAccess(CacheAccess):
             args = args + (v,)
         return args
 
-    def query(self, *args: Any, **kwargs: Any) -> List[dict]:
+    def query(self, *args: Any, **kwargs: Any) -> list[dict]:
         """
         Query exact match using arg pairs or keyword args. Primary or secondary indexes allowed.
 
@@ -771,7 +772,7 @@ class DynamoDBAccess(CacheAccess):
         args = self._args_kwargs(args, kwargs)
         return self._query("eq", *args)
 
-    def query_begins_with(self, *args: Any, **kwargs: Any) -> List[dict]:
+    def query_begins_with(self, *args: Any, **kwargs: Any) -> list[dict]:
         """
         Query if begins with using arg pairs or keyword args. Primary or secondary indexes allowed.
 
@@ -783,8 +784,8 @@ class DynamoDBAccess(CacheAccess):
 
     @typechecked()
     def query_one(
-        self, partition_key: Union[str, None] = None, partition_value: Any = None, direction: QuerySelection = QuerySelection.highest, secondary_index_name: Union[str, None] = None
-    ) -> Union[dict, None]:
+        self, partition_key: str | None = None, partition_value: Any = None, direction: QuerySelection = QuerySelection.highest, secondary_index_name: str | None = None
+    ) -> dict | None:
         """
         Query and return one or none items, optionally using the sort key to provide either the start or end of the ordered (sorted) set of items.
 
@@ -902,9 +903,7 @@ class DynamoDBAccess(CacheAccess):
             raise DynamoDBItemAlreadyExists(str(self.table_name), primary_partition_value, primary_sort_value)
 
     # cant' do a @typechecked() since optional item requires a single type
-    def get_item(
-        self, partition_key: Union[str, None] = None, partition_value: Union[str, int, None] = None, sort_key: Union[str, None] = None, sort_value: Union[str, int, None] = None
-    ) -> dict:
+    def get_item(self, partition_key: str | None = None, partition_value: str | int | None = None, sort_key: str | None = None, sort_value: str | int | None = None) -> dict:
         """
         Get a DB item using the primary keys. Raise DBItemNotFound if item does not exist.
 
@@ -923,9 +922,7 @@ class DynamoDBAccess(CacheAccess):
         return item
 
     # cant' do a @typechecked() since optional item requires a single type
-    def delete_item(
-        self, partition_key: Union[str, None] = None, partition_value: Union[str, int, None] = None, sort_key: Union[str, None] = None, sort_value: Union[str, int, None] = None
-    ) -> None:
+    def delete_item(self, partition_key: str | None = None, partition_value: str | int | None = None, sort_key: str | None = None, sort_value: str | int | None = None) -> None:
         """
         Delete table item
 
@@ -941,11 +938,11 @@ class DynamoDBAccess(CacheAccess):
     # cant' do a @typechecked() since optional item requires a single type
     def upsert_item(
         self,
-        partition_key: Union[str, None] = None,
-        partition_value: Union[str, int, None] = None,
-        sort_key: Union[str, None] = None,
-        sort_value: Union[str, int, None] = None,
-        item: Union[dict, None] = None,
+        partition_key: str | None = None,
+        partition_value: str | int | None = None,
+        sort_key: str | None = None,
+        sort_value: str | int | None = None,
+        item: dict | None = None,
     ) -> None:
         """
         Upsert (update or insert) table item
@@ -1094,7 +1091,7 @@ class _DynamoDBMetadataTable(DynamoDBAccess):
             self.put_item(item=item)
 
     @typechecked()
-    def get_table_mtime_f(self) -> Union[float, None]:
+    def get_table_mtime_f(self) -> float | None:
         """
         Get a table's mtime from the metadata table.
         :return: table's mtime as a float or None if table hasn't been written to

@@ -4,7 +4,8 @@ pub/sub abstraction on top of AWS SNS and SQS using boto3.
 
 import time
 from functools import lru_cache
-from typing import Any, Dict, List, Callable
+from typing import Any
+from collections.abc import Callable
 from datetime import timedelta
 from threading import Thread, Event
 from queue import Queue
@@ -211,7 +212,7 @@ class _PubSub(Thread):
         self.aws_secret_access_key = aws_secret_access_key
         self.region_name = region_name
 
-        self._pub_queue = Queue()  # type: Queue[Dict[str, Any]]
+        self._pub_queue: Queue[dict[str, Any]] = Queue()
         self._sub_queue = Queue()  # type: Queue[str]
 
         self._exit_event = Event()  # set this to request exit
@@ -222,7 +223,7 @@ class _PubSub(Thread):
 
         super().__init__(daemon=True)  # make daemon so an instance of this thread exits when the main program exits
 
-    def _get_aws_access_kwargs(self) -> Dict[str, Any]:
+    def _get_aws_access_kwargs(self) -> dict[str, Any]:
         """
         :return: the keyword arguments that give every AWS access of this instance its credentials and region
         """
@@ -399,7 +400,7 @@ class _PubSub(Thread):
         self._new_event.set()
 
     @typechecked()
-    def get_messages(self) -> List[Dict[str, Any]]:
+    def get_messages(self) -> list[dict[str, Any]]:
         """
         Get all available messages. Use set sub_poll=True when creating the PubSub object to use this function.
 

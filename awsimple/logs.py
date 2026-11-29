@@ -3,7 +3,7 @@ CloudWatch Logs access: LogsAccess.
 """
 
 import time
-from typing import Any, Union
+from typing import Any
 from pathlib import Path
 from datetime import datetime
 
@@ -26,7 +26,7 @@ class LogsAccess(AWSAccess):
         """
         super().__init__("logs", **kwargs)
         self.log_group = log_group
-        self._upload_sequence_token = None  # type: Union[str, None]
+        self._upload_sequence_token: str | None = None
 
     def put(self, message: str) -> None:
         """
@@ -48,7 +48,7 @@ class LogsAccess(AWSAccess):
             self.client.create_log_stream(logGroupName=self.log_group, logStreamName=self.get_stream_name())
             self._put(message)
 
-    def _put_log_events(self, stream_name: str, log_events: list, sequence_token: Union[str, None]) -> Any:
+    def _put_log_events(self, stream_name: str, log_events: list, sequence_token: str | None) -> Any:
         """
         Put log events to a log stream.
 

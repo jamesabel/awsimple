@@ -11,7 +11,8 @@ import math
 import time
 import uuid
 from contextlib import contextmanager
-from typing import Any, Generator, Union
+from typing import Any
+from collections.abc import Generator
 from logging import getLogger
 
 from typeguard import typechecked
@@ -75,7 +76,7 @@ def atomic_write_path(dest_path: Path) -> Generator[Path, None, None]:
         temp_path.unlink(missing_ok=True)
 
 
-def _evict_least_recently_used(cache_dir: Path) -> Union[int, None]:
+def _evict_least_recently_used(cache_dir: Path) -> int | None:
     """
     Delete the least recently used file in the cache.
 
@@ -141,7 +142,7 @@ def lru_cache_mark_used(cache_file_path: Path) -> None:
 
 @typechecked()
 def lru_cache_write(
-    new_data: Union[Path, bytes], cache_dir: Path, cache_file_name: str, max_absolute_cache_size: Union[int, None] = None, max_free_portion: Union[float, None] = None, extra_size: int = 0
+    new_data: Path | bytes, cache_dir: Path, cache_file_name: str, max_absolute_cache_size: int | None = None, max_free_portion: float | None = None, extra_size: int = 0
 ) -> bool:
     """
     Write a file to an LRU cache: free up space by evicting the least recently used files until the new file fits, then write it atomically (see atomic_write_path())
@@ -196,7 +197,7 @@ class CacheAccess(AWSAccess):
     def __init__(
         self,
         resource_name: str,
-        cache_dir: Union[Path, None] = None,
+        cache_dir: Path | None = None,
         cache_life: float = math.inf,
         cache_max_absolute: int = round(1e9),
         cache_max_of_free: float = 0.05,

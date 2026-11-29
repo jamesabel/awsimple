@@ -13,7 +13,7 @@ import zlib
 from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
-from typing import Callable, Dict, List, Tuple, Union
+from collections.abc import Callable
 
 from hashy import get_file_sha512
 
@@ -43,9 +43,9 @@ class S3VerifyObject:
 
     key: str
     outcome: S3VerifyOutcome
-    local_path: Union[Path, None] = None  # the local file of this S3 object (None if it has none)
+    local_path: Path | None = None  # the local file of this S3 object (None if it has none)
     reason: str = ""  # why the outcome is what it is (for every outcome but verified and not attempted)
-    hash_name: Union[str, None] = None  # the hash that was compared, e.g. "SHA-512". None if none was: S3 has no hash of the whole contents, or the outcome was known without it.
+    hash_name: str | None = None  # the hash that was compared, e.g. "SHA-512". None if none was: S3 has no hash of the whole contents, or the outcome was known without it.
 
     def set_outcome(self, outcome: S3VerifyOutcome, reason: str = "") -> None:
         """
@@ -62,17 +62,17 @@ class S3VerifyResult:
     The result of S3Access.verify_directory(): every object of the bucket listing (or of the sync result that was verified) with its outcome.
     """
 
-    objects: Dict[str, S3VerifyObject] = field(default_factory=dict)  # by S3 key
+    objects: dict[str, S3VerifyObject] = field(default_factory=dict)  # by S3 key
     stopped: bool = False  # True if a stop was requested before every object was verified
 
-    def get_objects(self, outcome: Union[S3VerifyOutcome, None] = None) -> List[S3VerifyObject]:
+    def get_objects(self, outcome: S3VerifyOutcome | None = None) -> list[S3VerifyObject]:
         """
         :param outcome: an outcome, or None for every object
         :return: the objects with that outcome
         """
         return [verify_object for verify_object in self.objects.values() if outcome is None or verify_object.outcome == outcome]
 
-    def get_count(self, outcome: Union[S3VerifyOutcome, None] = None) -> int:
+    def get_count(self, outcome: S3VerifyOutcome | None = None) -> int:
         """
         :param outcome: an outcome, or None for every object
         :return: number of objects with that outcome
@@ -153,7 +153,7 @@ class S3ObjectHash:
 
 # S3's native checksums that are not a SHA-512 (see get_s3_object_hash()), the strongest first: the name of the hash, the name it has in S3ObjectMetadata.checksums, and
 # what calculates it for a file. A SHA detects contents that were made to differ, and a CRC a damaged or incomplete file.
-_native_hashes: List[Tuple[str, str, Callable[[Path], str]]] = [
+_native_hashes: list[tuple[str, str, Callable[[Path], str]]] = [
     ("SHA-256", "ChecksumSHA256", get_file_sha256),
     ("SHA-1", "ChecksumSHA1", get_file_sha1),
     ("CRC64NVME", "ChecksumCRC64NVME", get_file_crc64nvme),
@@ -162,7 +162,7 @@ _native_hashes: List[Tuple[str, str, Callable[[Path], str]]] = [
 ]
 
 
-def get_s3_object_hash(s3_object_metadata: S3ObjectMetadata) -> Union[S3ObjectHash, None]:
+def get_s3_object_hash(s3_object_metadata: S3ObjectMetadata) -> S3ObjectHash | None:
     """
     Get the strongest hash of the whole contents that S3 has for an object: its SHA-512 (S3's native full-object SHA-512, or the SHA-512 awsimple writes as object
     metadata, see S3ObjectMetadata.get_content_sha512()), otherwise S3's native full-object SHA-256, SHA-1, CRC64NVME, CRC32C or CRC32 checksum. A composite checksum
@@ -232,7 +232,7 @@ def verify_local_file(verify_object: S3VerifyObject, s3_object_metadata: S3Objec
         verify_object.set_outcome(S3VerifyOutcome.verified)
 
 
-def plan_verify(sync_objects: Dict[str, S3SyncObject], verified_outcomes: Tuple[S3SyncOutcome, ...]) -> Dict[str, S3VerifyObject]:
+def plan_verify(sync_objects: dict[str, S3SyncObject], verified_outcomes: tuple[S3SyncOutcome, ...]) -> dict[str, S3VerifyObject]:
     """
     Determine which S3 objects have a local file to verify, from the plan or the result of a sync (see plan_sync() and S3Access.sync_to_directory()): an object the
     sync has one of the given outcomes for is to be verified, and any other object is skipped, with what the sync says about it as the reason.

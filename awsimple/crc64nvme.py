@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from functools import cache
 from logging import getLogger
 from pathlib import Path
-from typing import Callable, List, Union
+from collections.abc import Callable
 
 import hashy
 
@@ -44,7 +44,7 @@ def _to_hex(crc64nvme: int) -> str:
     return format(crc64nvme, "016x")
 
 
-def _get_awscrt_implementation() -> Union[Crc64NvmeImplementation, None]:
+def _get_awscrt_implementation() -> Crc64NvmeImplementation | None:
     """
     :return: the implementation with the AWS Common Runtime, or None if it can not be imported
     """
@@ -74,7 +74,7 @@ def _get_hashy_implementation() -> Crc64NvmeImplementation:
     return Crc64NvmeImplementation("hashy", hashy.get_bytes_crc64nvme, hashy.get_file_crc64nvme)
 
 
-def _get_implementations() -> List[Crc64NvmeImplementation]:
+def _get_implementations() -> list[Crc64NvmeImplementation]:
     """
     :return: the implementations that can be used here, the preferred (fastest) one first
     """

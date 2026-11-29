@@ -15,7 +15,6 @@ import re
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import Dict, Union
 
 from hashy import get_dls_sha512
 from typeguard import typechecked
@@ -34,7 +33,7 @@ cache_key_scheme = f"{__application_name__}-s3-cache-key-2"
 
 
 @typechecked()
-def native_checksum_to_hex(checksum_base64: Union[str, None]) -> Union[str, None]:
+def native_checksum_to_hex(checksum_base64: str | None) -> str | None:
     """
     Convert an S3 native checksum (base64 encoded) to a hex string comparable with locally computed hashes.
     Composite (multipart) checksums have a "-<part count>" suffix and do not represent the whole object, so they convert to None.
@@ -81,8 +80,8 @@ class S3DownloadStatus:
     """
 
     success: bool = False
-    cache_hit: Union[bool, None] = None  # True if the contents came from the cache
-    cache_write: Union[bool, None] = None  # True if the downloaded contents were written to the cache (None on a cache hit)
+    cache_hit: bool | None = None  # True if the contents came from the cache
+    cache_write: bool | None = None  # True if the downloaded contents were written to the cache (None on a cache hit)
 
 
 @dataclass
@@ -96,17 +95,15 @@ class S3ObjectMetadata:
     size: int  # bytes
     mtime: datetime
     etag: str  # without the quotes S3 gives it in, lower case. Not a hash of the contents (e.g. for a multipart upload), so generally not used.
-    sha512: Union[
-        str, None
-    ]  # hex string - S3's native full-object SHA-512 checksum (None if the object doesn't have one, e.g. objects written by awsimple, whose native checksum is CRC64NVME)
+    sha512: str | None  # hex string - S3's native full-object SHA-512 checksum (None if the object doesn't have one, e.g. objects written by awsimple, whose native checksum is CRC64NVME)
     url: str  # URL of S3 object
-    metadata_sha512: Union[str, None] = None  # hex string - the SHA-512 in the object metadata (see sha512_string), as written. awsimple writes it on every object it writes.
-    crc64nvme: Union[str, None] = None  # hex string - S3's native full-object CRC64NVME checksum (None if the object doesn't have one). awsimple writes every object with it.
-    version_id: Union[str, None] = None  # S3 version ID (None if the bucket is not versioned)
-    checksum_type: Union[str, None] = None  # S3's native checksum type: "FULL_OBJECT" or "COMPOSITE" (None if the object has no native checksum)
-    checksums: Dict[str, str] = field(default_factory=dict)  # every native checksum S3 returned, as returned (base64, composite included), by response field name, e.g. "ChecksumCRC64NVME"
+    metadata_sha512: str | None = None  # hex string - the SHA-512 in the object metadata (see sha512_string), as written. awsimple writes it on every object it writes.
+    crc64nvme: str | None = None  # hex string - S3's native full-object CRC64NVME checksum (None if the object doesn't have one). awsimple writes every object with it.
+    version_id: str | None = None  # S3 version ID (None if the bucket is not versioned)
+    checksum_type: str | None = None  # S3's native checksum type: "FULL_OBJECT" or "COMPOSITE" (None if the object has no native checksum)
+    checksums: dict[str, str] = field(default_factory=dict)  # every native checksum S3 returned, as returned (base64, composite included), by response field name, e.g. "ChecksumCRC64NVME"
 
-    def get_content_sha512(self) -> Union[str, None]:
+    def get_content_sha512(self) -> str | None:
         """
         Get the SHA-512 of this object's contents from S3's metadata: S3's native full-object SHA-512 if the object has one, otherwise the SHA-512 in the object metadata.
 

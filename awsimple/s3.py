@@ -20,7 +20,8 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from math import isclose
 from pathlib import Path
 from threading import Event
-from typing import Any, Callable, Dict, Iterator, List, Tuple, Type, Union
+from typing import Any
+from collections.abc import Callable, Iterator
 import json
 from logging import getLogger
 
@@ -105,7 +106,7 @@ connection_errors = (S3UploadFailedError, ClientError, EndpointConnectionError, 
 
 
 @typechecked()
-def serializable_object_to_json_as_bytes(json_serializable_object: Union[List, Dict]) -> bytes:
+def serializable_object_to_json_as_bytes(json_serializable_object: list | dict) -> bytes:
     """
     Convert a JSON serializable Python object to the bytes awsimple writes to S3 for it.
 
@@ -135,7 +136,7 @@ class S3Access(CacheAccess):
     """
 
     @typechecked()
-    def __init__(self, bucket_name: Union[str, None] = None, **kwargs: Any) -> None:
+    def __init__(self, bucket_name: str | None = None, **kwargs: Any) -> None:
         """
         S3 Access
 
@@ -147,7 +148,7 @@ class S3Access(CacheAccess):
         self.retry_count = 10
         self.public_readable = False
         self.download_status = S3DownloadStatus()
-        self._bucket_region = None  # type: Union[str, None]  # lazily determined and cached
+        self._bucket_region: str | None = None  # lazily determined and cached
         self.usage = S3Usage()  # the S3 requests this instance made and the bytes S3 sent it, which is what AWS charges for
         super().__init__(resource_name="s3", **kwargs)
         self.usage.reset()  # making an S3Access asks nothing of S3: what was counted is the moto mock making its bucket (see AWSAccess)
@@ -156,7 +157,7 @@ class S3Access(CacheAccess):
     # configuration
     # ------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
-    def _upload_extra_args(self, content_sha512: str) -> Dict[str, Any]:
+    def _upload_extra_args(self, content_sha512: str) -> dict[str, Any]:
         """
         Arguments for writing an S3 object: the native full-object CRC64NVME checksum, the SHA-512 of the contents as object metadata and an optional public-read ACL.
 
@@ -164,7 +165,7 @@ class S3Access(CacheAccess):
         :return: arguments dict (ExtraArgs for an upload, keyword arguments for a put)
         """
         # S3 validates the data against the (SDK computed) checksum before storing
-        extra_args: Dict[str, Any] = {"ChecksumAlgorithm": "CRC64NVME", "Metadata": {sha512_string: content_sha512}}
+        extra_args: dict[str, Any] = {"ChecksumAlgorithm": "CRC64NVME", "Metadata": {sha512_string: content_sha512}}
         if self.public_readable:
             extra_args["ACL"] = "public-read"
         return extra_args
@@ -238,7 +239,7 @@ class S3Access(CacheAccess):
     # common parts of S3 accesses
     # ------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
-    def _retry(self, attempt: Callable[[int], bool], description: str, retry_on: Tuple[Type[BaseException], ...] = connection_errors) -> None:
+    def _retry(self, attempt: Callable[[int], bool], description: str, retry_on: tuple[type[BaseException], ...] = connection_errors) -> None:
         """
         Try an S3 transfer until it is successful, with a sleep between attempts. Raises AWSimpleException if every attempt fails.
 
@@ -258,7 +259,7 @@ class S3Access(CacheAccess):
                 time.sleep(self.retry_sleep_time)
         raise AWSimpleException(f"couldn't {description} after {self.retry_count} attempts")
 
-    def _list_contents(self, prefix: str, start_after: str = "") -> Iterator[Dict[str, Any]]:
+    def _list_contents(self, prefix: str, start_after: str = "") -> Iterator[dict[str, Any]]:
         """
         List this S3 bucket (every page of the listing). Raises BucketNotFound if the bucket does not exist.
 
@@ -269,7 +270,7 @@ class S3Access(CacheAccess):
         :return: the "Contents" entries of the bucket listing, one per object
         """
         paginator = self.client.get_paginator("list_objects_v2")
-        listing: Dict[str, Any] = {"Bucket": self.bucket_name, "Prefix": prefix}
+        listing: dict[str, Any] = {"Bucket": self.bucket_name, "Prefix": prefix}
         if start_after:
             listing["StartAfter"] = start_after
         try:
@@ -367,7 +368,7 @@ class S3Access(CacheAccess):
         if s3_object_metadata.crc64nvme != expected_crc64nvme:
             raise AWSimpleException(f"{self.bucket_name}/{s3_key} : the CRC64NVME of what was written is {expected_crc64nvme} but the S3 object's is {s3_object_metadata.crc64nvme}")
 
-    def _get_download_fault(self, dest_path: Path, s3_object_metadata: S3ObjectMetadata) -> Union[str, None]:
+    def _get_download_fault(self, dest_path: Path, s3_object_metadata: S3ObjectMetadata) -> str | None:
         """
         Check that a file that was just downloaded has the length and the CRC64NVME (if the S3 object has one) of the S3 object.
 
@@ -404,8 +405,8 @@ class S3Access(CacheAccess):
         transfer_manager: TransferManager,
         s3_object_metadata: S3ObjectMetadata,
         file_path: Path,
-        callback: Union[Callable[[int], None], None] = None,
-        extra_args: Union[Dict[str, Any], None] = None,
+        callback: Callable[[int], None] | None = None,
+        extra_args: dict[str, Any] | None = None,
     ) -> None:
         """
         Download an S3 object to a file with a transfer manager, and wait for it. The transfer manager is given the size and ETag from the metadata, so it makes no
@@ -419,12 +420,12 @@ class S3Access(CacheAccess):
         :param extra_args: extra arguments of the download, e.g. the VersionId
         """
         assert self.bucket_name is not None
-        subscribers: List[Any] = [ProvideMetadataSubscriber(s3_object_metadata)]
+        subscribers: list[Any] = [ProvideMetadataSubscriber(s3_object_metadata)]
         if callback is not None:
             subscribers.append(ProgressCallbackInvoker(callback))
         transfer_manager.download(self.bucket_name, s3_object_metadata.key, str(file_path), extra_args, subscribers).result()
 
-    def _finish_download(self, file_path: Path, s3_object_metadata: S3ObjectMetadata) -> Union[str, None]:
+    def _finish_download(self, file_path: Path, s3_object_metadata: S3ObjectMetadata) -> str | None:
         """
         The last step of every download: check the downloaded file against the S3 object (see _get_download_fault()) and, if it is intact, give it the modification time
         of the S3 object.
@@ -437,7 +438,7 @@ class S3Access(CacheAccess):
             set_file_mtime(file_path, s3_object_metadata.mtime)
         return fault
 
-    def _is_upload_needed(self, s3_key: str, size: int, crc64nvme: str, sha512: str, mtime: Union[float, None] = None) -> bool:
+    def _is_upload_needed(self, s3_key: str, size: int, crc64nvme: str, sha512: str, mtime: float | None = None) -> bool:
         """
         Determine if contents differ from the S3 object they would be written to. The hashes compared are of the whole contents, so this does not depend on how either
         was (or will be) uploaded.
@@ -541,7 +542,7 @@ class S3Access(CacheAccess):
         if (region := self.get_region()) is None:
             raise RuntimeError("no region given (check ~.aws/config")
         # except for us-east-1: a bucket is made there by giving no location, and S3 refuses "us-east-1" as one (InvalidLocationConstraint)
-        location: Dict[str, Any] = {} if region == s3_default_region else {"CreateBucketConfiguration": {"LocationConstraint": region}}
+        location: dict[str, Any] = {} if region == s3_default_region else {"CreateBucketConfiguration": {"LocationConstraint": region}}
 
         try:
             self.client.create_bucket(Bucket=self.bucket_name, **location)
@@ -610,7 +611,7 @@ class S3Access(CacheAccess):
             raise AWSimpleException(f"{self.bucket_name=} {s3_key=} does not exist")
         return s3_object_metadata
 
-    def _get_s3_object_metadata_if_exists(self, s3_key: str) -> Union[S3ObjectMetadata, None]:
+    def _get_s3_object_metadata_if_exists(self, s3_key: str) -> S3ObjectMetadata | None:
         """
         Get S3 object metadata, with one request to S3 (which is also how to find out if an S3 object exists when its metadata is needed if it does).
 
@@ -659,7 +660,7 @@ class S3Access(CacheAccess):
         return object_exists
 
     @typechecked()
-    def list_objects(self, prefix: str = "", start_after: str = "") -> Dict[str, S3ListedObject]:
+    def list_objects(self, prefix: str = "", start_after: str = "") -> dict[str, S3ListedObject]:
         """
         List the objects in this S3 bucket, with what the bucket listing itself gives for each one: size, modification time, ETag and storage class.
 
@@ -681,7 +682,7 @@ class S3Access(CacheAccess):
         }
 
     @typechecked()
-    def dir(self, prefix: str = "", start_after: str = "") -> Dict[str, S3ObjectMetadata]:
+    def dir(self, prefix: str = "", start_after: str = "") -> dict[str, S3ObjectMetadata]:
         """
         Do a "directory" of an S3 bucket where the returned dict key is the S3 key and the value is an S3ObjectMetadata object.
 
@@ -694,7 +695,7 @@ class S3Access(CacheAccess):
         """
         return {content["Key"]: self.get_s3_object_metadata(content["Key"]) for content in self._list_contents(prefix, start_after)}
 
-    def keys(self, prefix: str = "", start_after: str = "") -> List[str]:
+    def keys(self, prefix: str = "", start_after: str = "") -> list[str]:
         """
         List all the keys in this S3 Bucket.
 
@@ -732,7 +733,7 @@ class S3Access(CacheAccess):
         return self.read_bytes(s3_key).decode()
 
     @typechecked()
-    def read_lines(self, s3_key: str) -> List[str]:
+    def read_lines(self, s3_key: str) -> list[str]:
         """
         Read contents of an S3 object as a list of strings
 
@@ -773,7 +774,7 @@ class S3Access(CacheAccess):
         self.write_bytes(input_str.encode(), s3_key, overwrite)
 
     @typechecked()
-    def write_lines(self, input_lines: List[str], s3_key: str, overwrite: bool = True) -> None:
+    def write_lines(self, input_lines: list[str], s3_key: str, overwrite: bool = True) -> None:
         """
         Write a list of strings to an S3 bucket
 
@@ -799,7 +800,7 @@ class S3Access(CacheAccess):
     # ------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
     @typechecked()
-    def upload(self, file_path: Union[str, Path], s3_key: str, force: bool = False) -> bool:
+    def upload(self, file_path: str | Path, s3_key: str, force: bool = False) -> bool:
         """
         Upload a file to an S3 object
 
@@ -833,7 +834,7 @@ class S3Access(CacheAccess):
         return True
 
     @typechecked()
-    def upload_object_as_json(self, json_serializable_object: Union[List, Dict], s3_key: str, force: bool = False) -> bool:
+    def upload_object_as_json(self, json_serializable_object: list | dict, s3_key: str, force: bool = False) -> bool:
         """
         Upload a serializable Python object to an S3 object
 
@@ -862,7 +863,7 @@ class S3Access(CacheAccess):
     # ------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
     @typechecked()
-    def download(self, s3_key: str, dest_path: Union[str, Path], s3_object_metadata: Union[S3ObjectMetadata, None] = None, callback: Union[Callable[[int], None], None] = None) -> bool:
+    def download(self, s3_key: str, dest_path: str | Path, s3_object_metadata: S3ObjectMetadata | None = None, callback: Callable[[int], None] | None = None) -> bool:
         """
         Download an S3 object
 
@@ -930,7 +931,7 @@ class S3Access(CacheAccess):
         return self.download_status
 
     @typechecked()
-    def download_object_as_json(self, s3_key: str) -> Union[List, Dict]:
+    def download_object_as_json(self, s3_key: str) -> list | dict:
         """
         Download an S3 object that is JSON as a Python object
 
@@ -942,7 +943,7 @@ class S3Access(CacheAccess):
         return obj
 
     @typechecked()
-    def download_object_as_json_cached(self, s3_key: str) -> Union[List, Dict]:
+    def download_object_as_json_cached(self, s3_key: str) -> list | dict:
         """
         Download an S3 object that is JSON as a Python object, with caching. What was done is in self.download_status.
 
@@ -972,7 +973,7 @@ class S3Access(CacheAccess):
     # sync
     # ------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
-    def _sync_download_object(self, transfer_manager: TransferManager, sync_object: S3SyncObject, stop_event: Union[Event, None]) -> S3SyncObject:
+    def _sync_download_object(self, transfer_manager: TransferManager, sync_object: S3SyncObject, stop_event: Event | None) -> S3SyncObject:
         """
         Download one S3 object of a sync to its local file, with one metadata request. The download is to a temporary file that only becomes the local file once its
         length and CRC64NVME (if the S3 object has one) are the S3 object's. A failure is put in the sync object, not raised.
@@ -1012,8 +1013,8 @@ class S3Access(CacheAccess):
         prefix: str = "",
         size_only: bool = False,
         dry_run: bool = False,
-        stop_event: Union[Event, None] = None,
-        callback: Union[Callable[[S3SyncObject], None], None] = None,
+        stop_event: Event | None = None,
+        callback: Callable[[S3SyncObject], None] | None = None,
     ) -> S3SyncResult:
         """
         Bring a local directory up to date with this S3 bucket (or the objects with a prefix), like "aws s3 sync" from a bucket to a directory. Local files are never deleted.
@@ -1062,7 +1063,7 @@ class S3Access(CacheAccess):
     # verify
     # ------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
-    def _verify_object(self, verify_object: S3VerifyObject, stop_event: Union[Event, None]) -> S3VerifyObject:
+    def _verify_object(self, verify_object: S3VerifyObject, stop_event: Event | None) -> S3VerifyObject:
         """
         Verify the local file of one S3 object against the metadata of the S3 object, with one metadata request. A failure is put in the verify object, not raised.
 
@@ -1087,9 +1088,9 @@ class S3Access(CacheAccess):
         self,
         dest_dir: Path,
         prefix: str = "",
-        sync_result: Union[S3SyncResult, None] = None,
-        stop_event: Union[Event, None] = None,
-        callback: Union[Callable[[S3VerifyObject], None], None] = None,
+        sync_result: S3SyncResult | None = None,
+        stop_event: Event | None = None,
+        callback: Callable[[S3VerifyObject], None] | None = None,
     ) -> S3VerifyResult:
         """
         Verify the files of a local directory against this S3 bucket (or the objects with a prefix), e.g. a directory that sync_to_directory() brought up to date: every
