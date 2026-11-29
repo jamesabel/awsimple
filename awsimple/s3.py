@@ -678,6 +678,17 @@ class S3Access(CacheAccess):
     # ------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
     @typechecked()
+    def read_bytes(self, s3_key: str) -> bytes:
+        """
+        Read contents of an S3 object as bytes. The length and the CRC64NVME (when the S3 object has one) of what was read are checked, as for every read.
+
+        :param s3_key: S3 key
+        :return: S3 object as bytes
+        """
+        log.debug(f"reading {self.bucket_name}/{s3_key}")
+        return self._read_object(s3_key)
+
+    @typechecked()
     def read_string(self, s3_key: str) -> str:
         """
         Read contents of an S3 object as a string
@@ -685,8 +696,7 @@ class S3Access(CacheAccess):
         :param s3_key: S3 key
         :return: S3 object as a string
         """
-        log.debug(f"reading {self.bucket_name}/{s3_key}")
-        return self._read_object(s3_key).decode()
+        return self.read_bytes(s3_key).decode()
 
     @typechecked()
     def read_lines(self, s3_key: str) -> List[str]:
@@ -699,6 +709,18 @@ class S3Access(CacheAccess):
         return self.read_string(s3_key).splitlines()
 
     @typechecked()
+    def write_bytes(self, input_bytes: bytes, s3_key: str) -> None:
+        """
+        Write bytes to an S3 object, e.g. contents that are compressed or are not text. As every object awsimple writes, it gets the CRC64NVME and the SHA-512 of its
+        contents, and what was written is checked.
+
+        :param input_bytes: input bytes
+        :param s3_key: S3 key
+        """
+        log.debug(f"writing {self.bucket_name}/{s3_key}")
+        self._write_object(input_bytes, s3_key, get_bytes_sha512(input_bytes), get_bytes_crc64nvme(input_bytes), retry=False)
+
+    @typechecked()
     def write_string(self, input_str: str, s3_key: str) -> None:
         """
         Write a string to an S3 object
@@ -706,9 +728,7 @@ class S3Access(CacheAccess):
         :param input_str: input string
         :param s3_key: S3 key
         """
-        log.debug(f"writing {self.bucket_name}/{s3_key}")
-        input_bytes = input_str.encode()
-        self._write_object(input_bytes, s3_key, get_bytes_sha512(input_bytes), get_bytes_crc64nvme(input_bytes), retry=False)
+        self.write_bytes(input_str.encode(), s3_key)
 
     @typechecked()
     def write_lines(self, input_lines: List[str], s3_key: str) -> None:
