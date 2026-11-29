@@ -261,14 +261,19 @@ class S3Access(CacheAccess):
         """
         List this S3 bucket (every page of the listing). Raises BucketNotFound if the bucket does not exist.
 
+        The listing is the only request: S3 answers it with NoSuchBucket if there is no such bucket, so no request is made first to find out.
+
         :param prefix: only list objects that have this prefix in their keys ("" for all objects)
         :return: the "Contents" entries of the bucket listing, one per object
         """
-        if not self.bucket_exists():
-            raise BucketNotFound(self.bucket_name)
         paginator = self.client.get_paginator("list_objects_v2")
-        for page in paginator.paginate(Bucket=self.bucket_name, Prefix=prefix):
-            yield from page.get("Contents", [])  # an empty bucket has no "Contents"
+        try:
+            for page in paginator.paginate(Bucket=self.bucket_name, Prefix=prefix):
+                yield from page.get("Contents", [])  # an empty bucket has no "Contents"
+        except ClientError as e:
+            if boto_error_to_string(e) == "NoSuchBucket":
+                raise BucketNotFound(self.bucket_name) from e
+            raise
 
     def _read_object(self, s3_key: str) -> bytes:
         """
