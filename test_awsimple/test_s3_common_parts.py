@@ -200,7 +200,7 @@ class _HeadBucketClient:
 def _answer_head_bucket(s3_access: S3Access, monkeypatch, client: _HeadBucketClient):
     # bucket_exists() uses the client of the S3Access with the moto mock and makes a client of its own with AWS, so the test client replaces both
     monkeypatch.setattr(s3_access, "client", client)
-    monkeypatch.setattr(s3_access.session, "client", lambda *_unused_args, **_unused_kwargs: client)
+    monkeypatch.setattr(s3_access, "_create_session_client", lambda *_unused_args, **_unused_kwargs: client)
 
 
 def _awsimple_log_records(caplog) -> list:

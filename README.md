@@ -250,6 +250,12 @@ The cache directory can be deleted at any time: the contents are downloaded agai
 
 ## Updates/Releases
 
+9.5.0 - Typing: the public API is exported explicitly (`__all__`) and every function is annotated, so an application that is checked with
+`mypy --strict` or pyright can use `awsimple` as it is. New in `S3Access`: `write_bytes()` and `read_bytes()`, `overwrite=False` for `write_bytes()`,
+`write_string()` and `write_lines()` (the object is only written if there is none with its key, otherwise `S3ObjectAlreadyExists`), and `start_after`
+for `list_objects()`, `keys()` and `dir()`. A bucket listing is one request (no `HeadBucket` first). `create_bucket()` works in us-east-1.
+`from awsimple import *` binds the public API only, and no longer awsimple's submodules (e.g. `s3`).
+
 9.4.0 - An `S3Access` counts what it used of S3 that AWS charges for, as its `usage` (`S3Usage`): the requests, by S3 API operation and by the storage
 class of the object (and as the request tiers AWS prices them by), and the bytes of the objects S3 sent, by storage class. New in the API: `S3Usage`,
 `S3RequestTier`, `get_s3_request_tier()` and `standard_storage_class`.

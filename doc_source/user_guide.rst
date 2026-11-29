@@ -99,6 +99,22 @@ And finally let's read the object back:
     # will print "hello world"
     print(s3_access.read_string(s3_key))
 
+S3 bytes and writes that do not overwrite
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+`S3Access.write_bytes()` and `S3Access.read_bytes()` write and read contents that are not text (e.g. compressed) without a file.
+
+`write_bytes()`, `write_string()` and `write_lines()` take `overwrite=False` to write an object only if there is no object with its key. S3 decides
+that as part of the write, so of several writers of one key exactly one writes it, and the others get `S3ObjectAlreadyExists`:
+
+.. code:: python
+
+    from awsimple import S3ObjectAlreadyExists
+
+    try:
+        s3_access.write_bytes(b"\x00\x01", "log/0000000017.bin", overwrite=False)
+    except S3ObjectAlreadyExists:
+        print("another writer has written this key")
+
 S3 Caching
 ~~~~~~~~~~
 AWSimple can use local caching to reduce network traffic, which in turn can reduce costs and speed up applications. A file hash (SHA512) is
@@ -119,7 +135,8 @@ The cache directory can be deleted at any time: the contents are downloaded agai
 S3 list and sync
 ~~~~~~~~~~~~~~~~
 `S3Access.list_objects()` lists a bucket (or the objects with a prefix) with the size, modification time, ETag and storage class of each object,
-without a request per object. `S3Access.sync_to_directory()` brings a local directory up to date with a bucket, like `aws s3 sync` from a bucket to
+without a request per object. With `start_after` (also of `keys()` and `dir()`) the listing starts after that key, so an application that polls a
+prefix for new objects, whose keys are after the earlier ones, only lists what is new. `S3Access.sync_to_directory()` brings a local directory up to date with a bucket, like `aws s3 sync` from a bucket to
 a directory:
 
 .. code:: python

@@ -326,10 +326,32 @@ class S3Access(CacheAccess):
             try:
                 _put()
             except ClientError as e:
-                if not overwrite and boto_error_to_string(e) == "PreconditionFailed":
+                if overwrite or boto_error_to_string(e) != "PreconditionFailed":
+                    raise
+                if not self._is_written_by_request_sent_again(e, s3_key, len(data), data_sha512):
                     raise S3ObjectAlreadyExists(self.bucket_name, s3_key) from e
-                raise
         self._check_written_object(s3_key, len(data), data_crc64nvme)
+
+    def _is_written_by_request_sent_again(self, refusal: ClientError, s3_key: str, size: int, sha512: str) -> bool:
+        """
+        Determine if S3 refused a write that does not overwrite (overwrite=False) because of this write itself. botocore sends a request again when it gets no
+        response to it (e.g. the connection was lost). If S3 had already written the object for the request that got no response, it refuses the request that is sent
+        again, since the object now exists. That is this write's own object, so the write was successful.
+
+        A refusal of a request that was not sent again says that there was an object before this write, and no request is made to find out more.
+
+        :param refusal: the PreconditionFailed that S3 answered the write with
+        :param s3_key: S3 key
+        :param size: size of the contents that were to be written in bytes
+        :param sha512: SHA-512 of the contents that were to be written (as hex string)
+        :return: True if the request was sent again and the S3 object has the contents that were to be written
+        """
+        if refusal.response.get("ResponseMetadata", {}).get("RetryAttempts", 0) < 1:
+            return False
+        s3_object_metadata = self._get_s3_object_metadata_if_exists(s3_key)
+        written = s3_object_metadata is not None and s3_object_metadata.size == size and s3_object_metadata.get_content_sha512() == sha512
+        log.warning(f"{self.bucket_name}/{s3_key} : S3 refused a write that was sent again, since the object exists : it has the contents that were to be written : {written}")
+        return written
 
     def _check_written_object(self, s3_key: str, expected_size: int, expected_crc64nvme: str) -> None:
         """
@@ -728,6 +750,9 @@ class S3Access(CacheAccess):
         With overwrite=False the object is only written if there is no object with this key, and S3ObjectAlreadyExists is raised if there is one. S3 decides that as part
         of the write itself (a conditional write), so of several writers of one key exactly one writes it, also when they write at the same time: there is no check
         before the write that another writer could get in after. An object store that is S3 compatible has to support conditional writes for this.
+
+        A write whose request had to be sent again (S3 gave no response to it, e.g. the connection was lost) may have been written by the request that got no response,
+        and S3 then refuses the one sent again. Such a refusal is only S3ObjectAlreadyExists if the S3 object does not have the contents that were to be written.
 
         :param input_bytes: input bytes
         :param s3_key: S3 key

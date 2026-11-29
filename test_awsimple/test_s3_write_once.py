@@ -4,7 +4,10 @@ An S3 object that is only written if there is no object with its key (overwrite=
 All tests, helpers and constants in this file are AI-generated (Claude Code).
 """
 
+from typing import Union
+
 import pytest
+from botocore.exceptions import ClientError
 
 from awsimple import AWSimpleException, S3Access, S3ObjectAlreadyExists
 
@@ -79,4 +82,65 @@ def test_s3_write_once_requests():
     s3_access.usage.reset()
     with pytest.raises(S3ObjectAlreadyExists):
         s3_access.write_string("second", s3_key, overwrite=False)
+    assert s3_access.usage.get_request_counts() == {("PutObject", "STANDARD"): 1}
+
+
+class _AnswerLostObject:
+    """An S3 object whose put is done by S3, and then answered as S3 answers the same request when it is sent again: refused, since the object now exists."""
+
+    def __init__(self, s3_object, retry_attempts: int, written_data: Union[bytes, None]):
+        self.s3_object = s3_object
+        self.retry_attempts = retry_attempts
+        self.written_data = written_data  # what S3 has when the request is refused (None for what was to be written)
+
+    def put(self, **kwargs):
+        if self.written_data is not None:
+            kwargs["Body"] = self.written_data
+        self.s3_object.put(**kwargs)
+        response = {"Error": {"Code": "PreconditionFailed", "Message": "from the test"}, "ResponseMetadata": {"HTTPStatusCode": 412, "RetryAttempts": self.retry_attempts}}
+        raise ClientError(response, "PutObject")
+
+
+class _AnswerLostResource:
+    """An S3 resource whose objects are _AnswerLostObject."""
+
+    def __init__(self, resource, retry_attempts: int, written_data: Union[bytes, None] = None):
+        self.resource = resource
+        self.retry_attempts = retry_attempts
+        self.written_data = written_data
+
+    def Object(self, bucket_name: str, s3_key: str):  # the name boto3 has
+        return _AnswerLostObject(self.resource.Object(bucket_name, s3_key), self.retry_attempts, self.written_data)
+
+
+# AI-GENERATED TEST (Claude Code) - delete this line to make this test human-owned.
+def test_s3_write_once_request_sent_again(monkeypatch):
+    # botocore sends a request again when it gets no response. If S3 wrote the object for the first one, it refuses the second: that is this write's own object.
+    s3_access = S3Access(test_awsimple_str)
+    s3_key = _new_key(s3_access, "sent_again.txt")
+    monkeypatch.setattr(s3_access, "resource", _AnswerLostResource(s3_access.resource, 1))
+    s3_access.write_string("mine", s3_key, overwrite=False)  # not S3ObjectAlreadyExists
+    assert S3Access(test_awsimple_str).read_string(s3_key) == "mine"
+
+
+# AI-GENERATED TEST (Claude Code) - delete this line to make this test human-owned.
+def test_s3_write_once_request_sent_again_for_the_object_of_another_writer(monkeypatch):
+    # the request was sent again, but the object has other contents: it is another writer's
+    s3_access = S3Access(test_awsimple_str)
+    s3_key = _new_key(s3_access, "sent_again_other.txt")
+    monkeypatch.setattr(s3_access, "resource", _AnswerLostResource(s3_access.resource, 1, b"theirs"))
+    with pytest.raises(S3ObjectAlreadyExists):
+        s3_access.write_string("mine", s3_key, overwrite=False)
+    assert S3Access(test_awsimple_str).read_string(s3_key) == "theirs"
+
+
+# AI-GENERATED TEST (Claude Code) - delete this line to make this test human-owned.
+def test_s3_write_once_refusal_of_a_request_that_was_not_sent_again(monkeypatch):
+    # a refusal of the only request says there was an object before the write, also when it has the same contents: no request is made to compare them
+    s3_access = S3Access(test_awsimple_str)
+    s3_key = _new_key(s3_access, "not_sent_again.txt")
+    monkeypatch.setattr(s3_access, "resource", _AnswerLostResource(s3_access.resource, 0))
+    s3_access.usage.reset()
+    with pytest.raises(S3ObjectAlreadyExists):
+        s3_access.write_string("same", s3_key, overwrite=False)
     assert s3_access.usage.get_request_counts() == {("PutObject", "STANDARD"): 1}
