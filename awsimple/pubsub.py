@@ -32,6 +32,10 @@ SQS_NAME = "sqs"
 
 AWS_RESOURCE_PREFIX = "ps"  # for pubsub
 
+# The lengths of the names that make_name_aws_safe() makes. The greatest hash (160 bits) takes 31 characters in base 36.
+AWS_SAFE_NAME_MIN_LENGTH = 30
+AWS_SAFE_NAME_MAX_LENGTH = 31
+
 
 @typechecked()
 def remove_old_queues(
@@ -164,12 +168,17 @@ def make_name_aws_safe(*args: str) -> str:
     Make a name safe for an SQS queue to subscribe to an SNS topic. This ensures we adhere to name restrictions such as acceptable characters and length.
 
     :params: input name(s)
-    :return: AWS safe name
+    :return: AWS safe name: the hash of the name(s) in base 36, AWS_SAFE_NAME_MIN_LENGTH to AWS_SAFE_NAME_MAX_LENGTH characters
     """
 
     # join with a separator so e.g. ("a", "b") and ("ab",) hash differently (the separator can't appear in the hash output, avoiding cross-boundary collisions)
     base36 = strif.hash_string("\x1f".join(args)).base36.strip()
-    assert 30 <= len(base36) <= 31
+    # A number in base 36 has no leading zeros, so a hash can be shorter than the full 31 characters: about 1 in 30 has 30,
+    # and 1 in 1000 has 29 or less. One of 30 or 31 characters is the name as it is, as it has always been (a name must not
+    # change: it is the name of an SNS topic or an SQS queue that exists). A shorter one, which used to be refused, is padded
+    # with zeros to 30 characters. A padded name is still the name of one hash only.
+    base36 = base36.zfill(AWS_SAFE_NAME_MIN_LENGTH)
+    assert AWS_SAFE_NAME_MIN_LENGTH <= len(base36) <= AWS_SAFE_NAME_MAX_LENGTH
     return base36
 
 
