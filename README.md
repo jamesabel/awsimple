@@ -250,6 +250,9 @@ The cache directory can be deleted at any time: the contents are downloaded agai
 
 ## Updates/Releases
 
+9.5.1 - Pub/sub: a channel or node name whose hash is short in base 36 (about 1 name in 1000) no longer fails with an `AssertionError` when the
+`Pub` or `Sub` is made. The names of the SNS topics and SQS queues of all other channels and nodes are as they were.
+
 9.5.0 - Typing: the public API is exported explicitly (`__all__`) and every function is annotated, so an application that is checked with
 `mypy --strict` or pyright can use `awsimple` as it is. New in `S3Access`: `write_bytes()` and `read_bytes()`, `overwrite=False` for `write_bytes()`,
 `write_string()` and `write_lines()` (the object is only written if there is none with its key, otherwise `S3ObjectAlreadyExists`), and `start_after`
