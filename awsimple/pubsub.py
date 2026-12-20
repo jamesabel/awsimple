@@ -39,7 +39,12 @@ AWS_SAFE_NAME_MAX_LENGTH = 31
 
 @typechecked()
 def remove_old_queues(
-    channel: str, profile_name: str | None = None, aws_access_key_id: str | None = None, aws_secret_access_key: str | None = None, region_name: str | None = None
+    channel: str,
+    profile_name: str | None = None,
+    aws_access_key_id: str | None = None,
+    aws_secret_access_key: str | None = None,
+    region_name: str | None = None,
+    mock: bool | None = None,
 ) -> list[str]:
     """
     Remove old SQS queues that have not been used recently.
@@ -49,10 +54,17 @@ def remove_old_queues(
     :param aws_access_key_id: AWS access key
     :param aws_secret_access_key: AWS secret access key
     :param region_name: AWS region
+    :param mock: the moto mock (True), AWS (False) or what the AWSIMPLE_USE_MOTO_MOCK environment variable selects (None, the default). See AWSAccess
     :return: the names of the queues that were removed
     """
     removed = []  # type: list[str]
-    aws_access_kwargs = {"profile_name": profile_name, "aws_access_key_id": aws_access_key_id, "aws_secret_access_key": aws_secret_access_key, "region_name": region_name}
+    aws_access_kwargs: dict[str, Any] = {
+        "profile_name": profile_name,
+        "aws_access_key_id": aws_access_key_id,
+        "aws_secret_access_key": aws_secret_access_key,
+        "region_name": region_name,
+        "mock": mock,
+    }
     if len(channel) < 2:  # avoid deleting all queues
         log.warning(f"blank channel ({channel=}) - not deleting any queues")
         return removed
@@ -198,6 +210,7 @@ class _PubSub(Thread):
         aws_access_key_id: str | None,
         aws_secret_access_key: str | None,
         region_name: str | None,
+        mock: bool | None,
     ) -> None:
         """
         Pub and Sub.
@@ -208,6 +221,7 @@ class _PubSub(Thread):
         :param sub_callback: Optional thread and process safe callback function to be called when a new message is received.
             The function should accept a single argument, which will be the message as a dictionary.
         :param use_sub_queue: If True, use an internal queue to store received messages. If False, messages must be handled by the callback function. Default is False.
+        :param mock: the moto mock (True), AWS (False) or what the AWSIMPLE_USE_MOTO_MOCK environment variable selects (None, the default). See AWSAccess
         """
         self.channel = AWS_RESOURCE_PREFIX + make_name_aws_safe(channel)  # prefix with ps (pubsub) to avoid collisions with other uses of SNS topics and SQS queues
         self.node_name = get_node_name() if node_name is None else node_name
@@ -220,6 +234,7 @@ class _PubSub(Thread):
         self.aws_access_key_id = aws_access_key_id
         self.aws_secret_access_key = aws_secret_access_key
         self.region_name = region_name
+        self.mock = mock
 
         self._pub_queue: Queue[dict[str, Any]] = Queue()
         self._sub_queue = Queue()  # type: Queue[str]
@@ -234,9 +249,15 @@ class _PubSub(Thread):
 
     def _get_aws_access_kwargs(self) -> dict[str, Any]:
         """
-        :return: the keyword arguments that give every AWS access of this instance its credentials and region
+        :return: the keyword arguments that give every AWS access of this instance its credentials and region, and AWS or the moto mock
         """
-        return {"profile_name": self.profile_name, "aws_access_key_id": self.aws_access_key_id, "aws_secret_access_key": self.aws_secret_access_key, "region_name": self.region_name}
+        return {
+            "profile_name": self.profile_name,
+            "aws_access_key_id": self.aws_access_key_id,
+            "aws_secret_access_key": self.aws_secret_access_key,
+            "region_name": self.region_name,
+            "mock": self.mock,
+        }
 
     def _is_subscriber(self) -> bool:
         """
@@ -470,12 +491,14 @@ class Pub(_PubSub):
         aws_access_key_id: str | None = None,
         aws_secret_access_key: str | None = None,
         region_name: str | None = None,
+        mock: bool | None = None,
     ) -> None:
         """
         Pub only. Publishes to the channel's SNS topic; it does not create an SQS queue (only a Sub does).
         Create in a separate process to offload from main thread. Also facilitates use of moto mock in tests.
 
         :param channel: Channel name (used for SNS topic name). This must not be a prefix of other channel names to avoid collisions (don't name one channel "a" and another "ab").
+        :param mock: the moto mock (True), AWS (False) or what the AWSIMPLE_USE_MOTO_MOCK environment variable selects (None, the default). See AWSAccess
         """
         super().__init__(
             channel=channel,
@@ -486,6 +509,7 @@ class Pub(_PubSub):
             aws_access_key_id=aws_access_key_id,
             aws_secret_access_key=aws_secret_access_key,
             region_name=region_name,
+            mock=mock,
         )
 
 
@@ -504,6 +528,7 @@ class Sub(_PubSub):
         aws_access_key_id: str | None = None,
         aws_secret_access_key: str | None = None,
         region_name: str | None = None,
+        mock: bool | None = None,
     ) -> None:
         """
         Sub only.
@@ -513,6 +538,7 @@ class Sub(_PubSub):
         :param node_name: Node name (SQS queue name suffix). Defaults to a combination of computer name and username, but can be passed in for customization and/or testing.
         :param sub_callback: Optional callback function to be called when a new message is received. The function should accept a single argument, which will be the message as a dictionary.
                              If this is not used, then get_messages() should be used to retrieve messages.
+        :param mock: the moto mock (True), AWS (False) or what the AWSIMPLE_USE_MOTO_MOCK environment variable selects (None, the default). See AWSAccess
         """
         super().__init__(
             channel=channel,
@@ -523,4 +549,5 @@ class Sub(_PubSub):
             aws_access_key_id=aws_access_key_id,
             aws_secret_access_key=aws_secret_access_key,
             region_name=region_name,
+            mock=mock,
         )
