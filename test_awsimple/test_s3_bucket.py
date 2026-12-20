@@ -27,28 +27,29 @@ def test_s3_bucket():
     created = s3_access.create_bucket()  # may already exist
     log.info(f"{created=}")
 
-    # wait for bucket to exist
+    # Wait for bucket to exist. The assert is on what this loop saw, not on a new request: right after a bucket is created, S3 can answer that it exists and then,
+    # to the next request, that it does not.
     timeout_count = 100
-    while not s3_access.bucket_exists() and timeout_count > 0:
+    while not (exists := s3_access.bucket_exists()) and timeout_count > 0:
         time.sleep(3)
         timeout_count -= 1
 
-    log.info(f"{s3_access.bucket_exists()=}")
+    log.info(f"{exists=}")
 
-    assert s3_access.bucket_exists()
+    assert exists
 
     assert not s3_access.create_bucket()  # already exists
     assert s3_access.delete_bucket()
 
-    # wait for bucket to get deleted
+    # wait for bucket to get deleted (the assert is on what this loop saw, as above)
     timeout_count = 100
-    while s3_access.bucket_exists() and timeout_count > 0:
-        time.sleep(3)  # wait for bucket to exist
+    while (exists := s3_access.bucket_exists()) and timeout_count > 0:
+        time.sleep(3)  # wait for bucket to be gone
         timeout_count -= 1
 
-    log.info(f"{s3_access.bucket_exists()=}")
+    log.info(f"{exists=}")
 
-    assert not s3_access.bucket_exists()
+    assert not exists
     assert not s3_access.delete_bucket()  # was nothing to delete
 
 
