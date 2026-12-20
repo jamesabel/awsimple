@@ -84,7 +84,7 @@ Controlled by environment variables (auto-set in conftest.py):
 - Packaging metadata is in `pyproject.toml` (hatchling); the version is defined in `awsimple/__version__.py` and read from there at build time
 - Public API is exported from `awsimple/__init__.py`
 - DynamoDB uses a hidden metadata table to track modification times for cache invalidation
-- The mock detection function (`is_mock()`) is in `mock.py`
+- The mock detection function (`is_mock()`) is in `mock.py`. The `mock` argument of `AWSAccess` (True, False, or None for what `is_mock()` says) selects the moto mock for one instance; every subclass passes it on with its `**kwargs`, and pub/sub (`Pub`, `Sub`, `remove_old_queues()`) has it as a parameter. The moto mock is one for the process (`_moto_state` in `aws.py`), so an explicit `mock=False` raises `AWSimpleException` while the mock is in use. A new access class or a function that makes accesses must take `mock` and pass it on (`test_mock_argument.py` checks)
 - Custom exceptions in `exceptions.py`: `DynamoDBItemAlreadyExists`, `S3BucketAlreadyExistsNotOwnedByYou`, `BucketNotFound`, `S3ObjectAlreadyExists`, `PubSubFailed`
 - The public API is what `awsimple/__init__.py` imports, and every name of it is in `__all__` there (ruff and `test_public_api.py` check). Every function in `awsimple/` has annotations for its parameters and its result (ruff's `ANN` rules). A parameter annotation on a `@typechecked` function is a run-time check, so annotating an existing parameter more narrowly than `Any` is a change for existing code
 - Naming: nothing has "legacy" in its name (owner's rule). Name a thing for what it is, not for its history

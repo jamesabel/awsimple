@@ -101,6 +101,14 @@ def _moto_release() -> None:
                 _moto_state.saved_env = {}
 
 
+def _is_moto_in_use() -> bool:
+    """
+    :return: True while the moto mock is started in this process, which is while any AWSAccess instance uses it
+    """
+    with _moto_lock:
+        return _moto_state.count > 0
+
+
 def boto_error_to_string(boto_error: BaseException) -> str | None:
     """
     Get a short string for a boto3 error: the AWS error code if the error has one (e.g. "NoSuchKey"), otherwise the error as a string.
@@ -132,6 +140,7 @@ class AWSAccess:
         aws_access_key_id: str | None = None,
         aws_secret_access_key: str | None = None,
         region_name: str | None = None,
+        mock: bool | None = None,
     ) -> None:
         """
         AWSAccess - takes care of basic AWS access (e.g. session, client, resource), getting some basic AWS information, and mock support for testing.
@@ -144,6 +153,10 @@ class AWSAccess:
         :param aws_access_key_id: AWS access key (required if secret_access_key given)
         :param aws_secret_access_key: AWS secret access key (required if access_key_id given)
         :param region_name: AWS region (may be optional - see AWS docs)
+        :param mock: True for the moto mock, False for AWS. None (the default) takes it from the AWSIMPLE_USE_MOTO_MOCK environment variable (see is_mock()).
+            The moto mock is one for the whole process, not one per instance: while any instance uses it, it answers the requests of every instance made meanwhile,
+            and its contents are gone once the last instance that uses it is. AWS and the mock can therefore not be used at the same time in one process, so
+            mock=False raises AWSimpleException while the mock is in use.
         """
 
         import boto3  # import here to facilitate mocking
@@ -159,6 +172,11 @@ class AWSAccess:
 
         self._is_mocked = False
 
+        use_mock = is_mock() if mock is None else mock
+        if mock is False and _is_moto_in_use():
+            # The requests of this instance would be answered by the mock (or by AWS, once the mock is no longer in use), whatever was asked for here.
+            raise AWSimpleException("mock=False, but the moto mock is in use in this process: AWS and the moto mock can not be used at the same time in one process")
+
         # use keys in AWS config
         # https://docs.aws.amazon.com/cli/latest/userguide/cli-config-files.html
         kwargs = {}
@@ -169,7 +187,7 @@ class AWSAccess:
 
         self.client: Any = None
         self.resource: Any = None
-        if is_mock():
+        if use_mock:
             self._create_mock_client_and_resource(boto3)
         else:
             self._create_aws_client_and_resource()

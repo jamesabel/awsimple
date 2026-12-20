@@ -250,6 +250,10 @@ The cache directory can be deleted at any time: the contents are downloaded agai
 
 ## Updates/Releases
 
+9.6.0 - New: the `mock` argument of every access class (`S3Access`, `DynamoDBAccess`, `SQSAccess`, `SNSAccess`, `LogsAccess`, ...) and of pub/sub
+(`Pub`, `Sub`, `remove_old_queues()`) selects the moto mock (`mock=True`) or AWS (`mock=False`) where the object is made, so a test does not have to
+set the `AWSIMPLE_USE_MOTO_MOCK` environment variable for the whole process. Without it, the environment variable selects, as before.
+
 9.5.1 - Pub/sub: a channel or node name whose hash is short in base 36 (about 1 name in 1000) no longer fails with an `AssertionError` when the
 `Pub` or `Sub` is made. The names of the SNS topics and SQS queues of all other channels and nodes are as they were.
 
@@ -306,6 +310,20 @@ Select via an environment variable:
 
   - AWSIMPLE_USE_MOTO_MOCK=1  # use moto
   - AWSIMPLE_USE_MOTO_MOCK=0  # use AWS (also what an application gets when the variable is not set)
+
+Or select it where the object is made, with the `mock` argument that every access class (and `Pub`, `Sub` and `remove_old_queues()`) has.
+The argument takes precedence over the environment variable:
+
+```python
+s3_access = S3Access("mybucket", mock=True)  # the moto mock, whatever the environment variable says
+assert s3_access.is_mocked()
+```
+
+The moto mock is one for the whole process, not one per object. While any `awsimple` object uses it, it answers the requests of every
+object made meanwhile, and its contents are gone once the last object that uses it is. So AWS and the mock can not be used at the same
+time in one process: `mock=False` raises `AWSimpleException` while the mock is in use. A test that passes `mock=True` has to pass it to
+every object it makes: an object made without it, once no mocked object is left, is an access to AWS (unless the environment variable
+selects the mock).
 
 `awsimple`'s own tests use the moto mock when the variable is not set, so run them with `AWSIMPLE_USE_MOTO_MOCK=0` to test with AWS
 (see the [contributing guide](CONTRIBUTING.md)). The mock is not AWS: e.g. S3 refuses some object keys that moto accepts, and a real
